@@ -60,3 +60,21 @@ describe("地元の人に届ける求人：求人だとひと目で分かる形�
     expect(RECRUIT_CALL_STRIP_WORDS).toContain("求人募集してます");
   });
 });
+
+import { recruitingLocalTalkOnly, recruitingLocalFor as _rlf } from "../shared/recruitingPost";
+import { localTalkPlanFor as _ltp, localTalkDue as _ltd } from "../shared/localTalk";
+describe("地元の会話だけを足す求人のお客様・入れ方を決めたアカウント（2026-11-29）", () => {
+  it("地元の会話だけを足すお客様は、募集の決まり（RECRUITING_LOCAL）の対象には入らない", () => {
+    expect(recruitingLocalTalkOnly(4667)).toBe(true);
+    expect(_rlf(4667)).toBe(false);
+    expect(recruitingLocalTalkOnly(32089)).toBe(false);
+    expect(recruitingLocalTalkOnly(null)).toBe(false);
+  });
+  it("acc38 は3本に1本、地元の会話を入れる", () => {
+    const plan = _ltp(38);
+    expect(plan?.everyN).toBe(3);
+    expect(_ltd(plan, ["qa", "lesson"])).toBe(true);
+    expect(_ltd(plan, ["local_talk", "lesson"])).toBe(false);
+    expect(plan?.focus).not.toMatch(/松岡|大分/); // 公開リポジトリなので、お店が分かる言葉は入れない
+  });
+});

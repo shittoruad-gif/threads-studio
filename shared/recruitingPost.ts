@@ -164,6 +164,20 @@ export function prependRecruitCall(text: string | null | undefined): string {
   return `${RECRUIT_CALL_LINE}\n${t}`;
 }
 
+/**
+ * 求人のアカウントで、地元の会話「だけ」を足すお客様（2026-11-29 三上様「早急に改善を進めて」）。
+ *
+ *  - user 4667 の求人のアカウントは、1本あたりの表示が 54〜83（10月前半）→ 1〜4（11月）まで落ち、直近28日の44本は反応0・フォロワー0。
+ *    同じ会社のお店用のアカウントは、地元の会話だけが見られている（平均37表示・ほかの切り口は平均5前後）。
+ *  - RECRUITING_LOCAL（募集の一文・条件・入口を毎回入れる）は、登録の条件が違うので当てない。
+ *    足すのは地元の会話だけ（直近2本に無ければ候補に入る）。求人の回の書き方は今までどおり。
+ *  - 止めるときはここから消す（夜間に反映）。
+ */
+export const RECRUITING_LOCAL_TALK_ONLY_USER_IDS: readonly number[] = [4667];
+export function recruitingLocalTalkOnly(userId: number | null | undefined): boolean {
+  return RECRUITING_LOCAL_TALK_ONLY_USER_IDS.includes(Number(userId));
+}
+
 /** 地元の会話を出してよいか：連携から noLocalTalkDays 日までは出さない。それ以降も直近2本に地元の会話があれば出さない（3本に1本まで・2日続けない） */
 export function recruitingLocalTalkAllowed(connectDays: number, recentAngles: readonly string[]): boolean {
   if (!(connectDays >= RECRUITING_LOCAL.noLocalTalkDays)) return false;

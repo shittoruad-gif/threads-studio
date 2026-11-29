@@ -17,7 +17,7 @@ import { applyTicSentenceRepair, checkNaturalized, endsWithQuestion, findAgreeme
 import { generateThreadsPrompt } from "../shared/threadsPrompts";
 import { SEASONAL_TOPICS } from "../shared/seasonalTopics";
 import { pickAngle, getAngle } from "../shared/postAngles";
-import { looksLikeRecruiting, RECRUITING_POST_ADDENDUM, hasRecruitingMarker, recruitingLocalFor, recruitingOfferTurn, recruitingLocalNote, recruitingLocalMissing, recruitingLocalTalkAllowed, dropRecruitDenials, RECRUIT_CALL_STRIP_WORDS, appendRecruitEntry, prependRecruitCall } from "../shared/recruitingPost";
+import { looksLikeRecruiting, RECRUITING_POST_ADDENDUM, hasRecruitingMarker, recruitingLocalFor, recruitingOfferTurn, recruitingLocalNote, recruitingLocalMissing, recruitingLocalTalkAllowed, dropRecruitDenials, RECRUIT_CALL_STRIP_WORDS, appendRecruitEntry, prependRecruitCall, recruitingLocalTalkOnly } from "../shared/recruitingPost";
 import { touchesDeclined, filterStyleSamples, normalizeForPatterns, filterCounseling } from "../shared/declinedPatterns";
 import { overusedHits, dropOverusedLines, dropFramedSentences, framesOf, hitsSurveyAvoid, lineHitsFrames, stickyHits, coversTopic, dropStickyLines } from "../shared/freshTopic";
 import { isPersonalMode, personalModePromptOverride } from "../shared/personalBrand";
@@ -788,7 +788,9 @@ export async function generateAutoPost(
       if (localTalkOptedOutByRules(rulesForLocalTalk)) return true;
       if (localTalkPlaces(project.area, approvedLocalTerms(project)).length === 0) return true;
       // 求人のアカウントは外す。ただし「地元の人に届ける求人」のお客様だけは使う（shared/recruitingPost.ts RECRUITING_LOCAL・2026-11-22）
-      if (looksLikeRecruiting(project) && !recruitingLocalFor(userId)) return true;
+      if (looksLikeRecruiting(project) && !recruitingLocalFor(userId) && !recruitingLocalTalkOnly(userId)) return true;
+      // ★地元の会話だけを足す求人のお客様（RECRUITING_LOCAL_TALK_ONLY_USER_IDS・2026-11-29）：直近2本にあれば出さない
+      if (looksLikeRecruiting(project) && recruitingLocalTalkOnly(userId) && recentAngles.slice(0, 2).includes(LOCAL_TALK_ANGLE_ID)) return true;
       // ★地元の人に届ける求人のお客様も、連携から14日は出さない・その後も直近2本にあれば出さない（2026-11-25「求人っぽくない」）
       if (looksLikeRecruiting(project) && recruitingLocalFor(userId)) {
         const acc: any = (rulesForLocalTalkAccount as any);
