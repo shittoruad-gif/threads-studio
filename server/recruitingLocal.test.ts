@@ -35,7 +35,9 @@ describe("地元の人に届ける求人（RECRUITING_LOCAL）", () => {
   it("つなぎ込み：地元の会話は求人のうち対象のお客様だけ・地元の会話の回は求人の言葉の検査を外す", async () => {
     const fs = await import("node:fs");
     const src = fs.readFileSync(new URL("./autoPostScheduler.ts", import.meta.url), "utf8");
-    expect(src).toContain("if (looksLikeRecruiting(project) && !recruitingLocalFor(userId)) return true;");
+    // 求人のアカウントは地元の会話を外す。使うのは「地元の人に届ける求人」と「地元の会話だけを足す」お客様だけ（2026-11-29）
+    expect(src).toContain("if (looksLikeRecruiting(project) && !recruitingLocalFor(userId) && !recruitingLocalTalkOnly(userId)) return true;");
+    expect(src).toContain("recruitingLocalTalkOnly(userId) && recentAngles.slice(0, 2).includes(LOCAL_TALK_ANGLE_ID)");
     expect(src).toContain("looksLikeRecruiting(project) && !localTalkTurn ? RECRUITING_POST_ADDENDUM");
     expect(src).toContain("looksLikeRecruiting(project) && !localTalkTurn && !lastAttempt && !hasRecruitingMarker(naturalMain)");
   });
