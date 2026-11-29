@@ -27,7 +27,7 @@ import { pickRotatingTopic, usedInRecentPosts } from "../shared/topicRotation";
 import { trialRules, inLearning, isUncappedAccount } from "../shared/learningAccounts";
 import { isTreeDesignKey } from "../shared/treeDesign";
 import { bannedRuleFor, scrubProjectForAccount, findAccountBannedWord, accountBannedNote } from "../shared/accountBannedWords";
-import { LOCAL_TALK_ANGLE_ID, localTalkNote, localTalkPlaces, localTalkOptedOut, localTalkOptedOutByRules, recentSeasonFoodTalk, recentLocalTalks, localTalkPlanFor, localTalkDue } from "../shared/localTalk";
+import { LOCAL_TALK_ANGLE_ID, localTalkNote, localTalkPlaces, localTalkOptedOut, localTalkOptedOutByRules, recentSeasonFoodTalk, recentLocalTalks, usedLocalTalkOpeners, localTalkPlanFor, localTalkDue } from "../shared/localTalk";
 
 /**
  * 試し生成（scripts/ops/autopost-dryrun.mts・AUTOPOST_DRY_RUN=1）のときだけ、書き方の決まりを差し替えて試す。
@@ -1081,6 +1081,13 @@ export async function generateAutoPost(
     if (localTalkTurn) {
       try { dislikedLocalTalks = await db.getDislikedLocalTalks(threadsAccountId); } catch { dislikedLocalTalks = []; }
     }
+    // ★自社の学習用アカウント（strictAccount）だけ：1行目の重なりの検査（60日）が見るのと同じ期間の「地元の会話」の書き出しを、先に渡す
+    //   （2026-11-29 夜間整備・shared/localTalk.ts usedLocalTalkOpeners）。acc10 は作り直しの3回とも前に出した問いかけに戻って枠が欠けていた。
+    //   検査は変えない。お客様のアカウントには入れない（最後は承認カードで出るので枠は欠けない・書き方を変えない）
+    let usedLocalOpeners: { recent: string[]; frequent: string[] } | null = null;
+    if (localTalkTurn && threadsAccountId && (await import('../shared/accountStyle')).strictAccount(threadsAccountId)) {
+      try { usedLocalOpeners = usedLocalTalkOpeners(await db.getPostContentsSince(threadsAccountId, 60), recentLocalTalks([...dislikedLocalTalks, ...recentPosts])); } catch { usedLocalOpeners = null; }
+    }
 
     // ★信条と実績が、毎回そのまま投稿に出てしまうのを止める（2026-09-21）。
     //
@@ -1656,7 +1663,7 @@ export async function generateAutoPost(
           + (personal ? personalModePromptOverride() : '')
           // ★地元の会話の回（2026-10-18・shared/localTalk.ts）。長さ・絵文字・締めの共通指示より後ろ＝より優先。
           //   ご本人の手直しの決まり（editLessonsNote）はこれより後ろ（ご本人の直しを優先する）
-          + (localTalkTurn ? localTalkNote({ places: localTalkPlaces(project.area, approvedLocalTerms(project)), allowEmoji, recentSeasonFood: recentSeasonFoodTalk([...recentPosts, ...dislikedLocalTalks]), recentTalks: recentLocalTalks([...dislikedLocalTalks, ...recentPosts]), focus: localTalkPlanFor(threadsAccountId)?.focus ?? null }) : '')
+          + (localTalkTurn ? localTalkNote({ places: localTalkPlaces(project.area, approvedLocalTerms(project)), allowEmoji, recentSeasonFood: recentSeasonFoodTalk([...recentPosts, ...dislikedLocalTalks]), recentTalks: recentLocalTalks([...dislikedLocalTalks, ...recentPosts]), focus: localTalkPlanFor(threadsAccountId)?.focus ?? null, usedOpeners: usedLocalOpeners }) : '')
           // ★毎回直しているところ（2026-10-08）。長さ・改行の最終指示より後ろ＝より優先
           + editLessonsNote
           // ★お客様が自分で決めた書き方（2026-10-18）。手直しの決まりの後ろ
@@ -2611,7 +2618,7 @@ export async function generateAutoPost(
         try { past = await db.getPostContentsSince(threadsAccountId, st.repeatDays); } catch { past = []; }
         const hit = repeatedTopic(fullContent, past);
         if (hit) {
-          console.warn(`[AutoPost] repeatedTopic: 1行目が直近${st.repeatDays}日の投稿と重なる → 作り直し account=${threadsAccountId}`);
+          console.warn(`[AutoPost] repeatedTopic: 1行目が直近${st.repeatDays}日の投稿と重なる → 作り直し account=${threadsAccountId}「${fullContent.split('\n')[0]!.slice(0, 40)}」←前「${hit.slice(0, 40)}」`);
           noteReject('repeatedTopic', userId, threadsAccountId, postingTimeIndex,
             `- 1行目が、前に出した投稿「${hit.slice(0, 40)}」とほぼ同じ。題も話題も変える（同じ題を言い換えるのも不可）。`,
             { detail: hit.slice(0, 80), rejectedLines: [hit], gaveUp: lastAttempt });

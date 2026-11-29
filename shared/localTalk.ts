@@ -153,7 +153,56 @@ export function recentLocalTalks(recentPosts: readonly string[] | null | undefin
   return out;
 }
 
-export function localTalkNote(opts: { places: readonly string[]; allowEmoji: boolean; recentSeasonFood?: string | null; recentTalks?: readonly string[] | null; focus?: string | null }): string {
+/**
+ * 直近60日に出した「地元の会話」の書き出し（自社の学習用アカウントだけに使う・server/autoPostScheduler.ts）。
+ *   recent＝直近の recentTalks に入っていない1行目（新しい順・最大 max 本）
+ *   frequent＝何度も使った書き出しの頭8字（3回以上・多い順・最大 max 本）
+ *
+ * 2026-11-29 夜間整備：玉島（acc10）が目標5本のうち2本しか出なかった。地元の問いかけで作り直した3回とも
+ *   「倉敷の人に聞きたいんですけど、秋といえば何ですか？」（前に出した1行目）に戻り、1行目の重なりの検査（60日）で落ちていた。
+ *   生成に渡していた「もう使った話」は直近10本の中の4本までで、検査が見る60日分（玉島は882本）より狭かった。
+ *   60日分を数えると「玉島中央町を歩く…」8回・「玉島中央町も朝晩…」8回・「玉島で秋といえば…」5回と、地名から始める同じ頭に戻っている。
+ *   検査は変えず、検査が見るのと同じ期間の書き出しを先に渡す（ガードは緩めていない）。
+ */
+export function usedLocalTalkOpeners(pastPosts: readonly string[] | null | undefined, alreadyNamed: readonly string[] | null | undefined = [], max = 12): { recent: string[]; frequent: string[] } {
+  const named = new Set((alreadyNamed ?? []).map((t) => String(t ?? '').replace(/\s+/g, ' ').trim()));
+  const recent: string[] = [];
+  const count = new Map<string, number>();
+  for (const t of recentLocalTalks(pastPosts, 5000)) {
+    const first = (String(t).split(/(?<=[。？?！!])/)[0] ?? t).trim();
+    const stem = Array.from(first.replace(/[\s　、。，．,.!！?？…「」『』（）()・:：;；]/g, '')).slice(0, 8).join('');
+    if (Array.from(stem).length >= 6) count.set(stem, (count.get(stem) ?? 0) + 1);
+    if (named.has(t)) continue;
+    const head = Array.from(first).slice(0, 36).join('');
+    if (head && recent.length < max && !recent.includes(head)) recent.push(head);
+  }
+  const frequent = Array.from(count.entries()).filter(([, c]) => c >= 3).sort((x, y) => y[1] - x[1]).slice(0, max).map(([k]) => k);
+  return { recent, frequent };
+}
+
+/**
+ * 書き出しが出尽くしているアカウント（usedOpeners.frequent がある＝自社の学習用アカウント）で、回ごとに1つ指定する話題。
+ * 2026-11-29 夜間整備：書き出しを名指ししても「〇〇で冬といえば」「冬の味覚」「冬の景色」に戻り、試し生成16回のうち11回が落ちた。
+ * 季節・食べ物・景色は60日で出し切っているので、まだ薄い「暮らしの小さな場面」から1つ選んで渡す。
+ */
+export const LOCAL_TALK_FRESH_TOPICS: readonly string[] = [
+  '言い方・呼び方の違い（物の呼び名、あいさつ、語尾。「〜って言います？」の形）',
+  '買い物の習慣（いつ・どのあたりで・何曜日に。店の名前は挙げない）',
+  '朝の習慣（起きて最初にすること、朝ごはんの決まり）',
+  '寝る前の習慣（寝る前に必ずすること）',
+  '家事のあるある（洗濯・掃除・片づけの小さなこだわり）',
+  '運転・通勤のあるある（信号待ち、駐車、よく使う道の選び方）',
+  '子どもの頃の遊び・学校や部活の思い出',
+  '休みの日の過ごし方（家派か外派か、午前と午後の使い方）',
+  '待ち合わせや集まりの決まりごと（何分前に着くか、どこで待つか）',
+  '好きな時間帯・音・匂い（一日のうちでほっとする時）',
+];
+export function pickFreshLocalTopic(pick: number = Math.random()): string {
+  const i = Math.min(LOCAL_TALK_FRESH_TOPICS.length - 1, Math.max(0, Math.floor(pick * LOCAL_TALK_FRESH_TOPICS.length)));
+  return LOCAL_TALK_FRESH_TOPICS[i]!;
+}
+
+export function localTalkNote(opts: { places: readonly string[]; allowEmoji: boolean; recentSeasonFood?: string | null; recentTalks?: readonly string[] | null; focus?: string | null; usedOpeners?: { recent: readonly string[]; frequent: readonly string[] } | null; freshTopicPick?: number }): string {
   const places = opts.places.length ? opts.places.map((p) => `「${p}」`).join('') : '登録の地域';
   const emoji = opts.allowEmoji
     ? '絵文字は「ときどき」。入れない回のほうが多くてよい。入れるなら1〜2個まで（上の「絵文字を1〜3個、毎回」の指示よりこちらを優先）。'
@@ -165,13 +214,20 @@ export function localTalkNote(opts: { places: readonly string[]; allowEmoji: boo
   const avoidSame = talks.length
     ? `- ★直近の「地元の会話」はこれ（${talks.map((t) => `「${Array.from(t.replace(/[〇○◯]{2,}/g, '…')).slice(0, 50).join('')}」`).join('')}）。ここに出てくる物・場面・季節の言い方と同じ話をもう一度書かない。書き出しも変える。上の話題の種類のうち、これらと違う種類から選ぶ。\n`
     : '';
+  const usedRecent = (opts.usedOpeners?.recent ?? []).filter(Boolean);
+  const usedFrequent = (opts.usedOpeners?.frequent ?? []).filter(Boolean);
+  const clean = (t: string) => t.replace(/[〇○◯]{2,}/g, '…');
+  const avoidUsed = usedRecent.length || usedFrequent.length
+    ? (usedFrequent.length ? `- ★今回の話題は「${pickFreshLocalTopic(opts.freshTopicPick)}」に限る（上の話題の種類より優先）。季節・天気・気温・食べ物・味覚・景色の話にしない。\n- ★このアカウントは、次の頭で始まる書き出しを何度も使っている（${usedFrequent.map((t) => `「${clean(t)}…」`).join('')}）。この頭で始めない。1行目を地名や「〜の人に聞きたいんですけど」から書き出さず、聞きたい物・場面そのものから書き出す。「秋（冬）といえば」でも始めない。\n` : '')
+      + (usedRecent.length ? `- ★次の書き出しは、この2か月にもう出した（${usedRecent.map((t) => `「${clean(t)}」`).join('')}）。同じ書き出し・同じ問いをもう一度書かない。言い換えただけの形も不可。聞くことそのものを変える。\n` : '')
+    : '';
   return `
 
 【今回は「地元の会話」の回（ここまでの長さ・1行目・絵文字・締めの指示より優先・厳守）】
 お店の宣伝ではなく、地元に住む人に話しかける、ふだんのつぶやきを1つだけ書く。店主が自分のスマホで、ふと打ったような文にする。
 （実測：このアプリのお店で、店主が手で書いた「地元の人への小さな問いかけ」はAIの投稿より桁違いに見られ、返信も多く付いた。）
 - 話題は次のどれか1つ：地元の食べ物・名物／地元の身近な場所や景色（川・海・駅・通り・公園など）／この季節の地元のこと／方言・言い方の違い／暮らしのあるある（家事・仕事・寝るとき・運転など、だれにでもあるちょっとした場面）。
-${avoidFood}${avoidSame}${opts.focus ? `- ★このお店の「地元の会話」の寄せ方（上の話題の種類より優先）：${opts.focus}\n` : ''}- 地名（${places}のどれか）は、話の中身として自然なときだけ1回入れる。「（県名）、秋の夜長に何してます？」のように地名を頭に付け足すだけの形はしない。地元の食べ物・場所の名前そのものが地名になっていればそれで十分（10/26 三上様「地域名を無理やり入れて不自然」）。
+${avoidFood}${avoidSame}${avoidUsed}${opts.focus ? `- ★このお店の「地元の会話」の寄せ方（上の話題の種類より優先）：${opts.focus}\n` : ''}- 地名（${places}のどれか）は、話の中身として自然なときだけ1回入れる。「（県名）、秋の夜長に何してます？」のように地名を頭に付け足すだけの形はしない。地元の食べ物・場所の名前そのものが地名になっていればそれで十分（10/26 三上様「地域名を無理やり入れて不自然」）。
 - 最後は、地元の人が一言で答えられる具体的な小さな質問で終える（形の例：「〜派ですか？」「〜って言います？」「〜ですかね？」「〜教えてください」）。
 - 長さは${LOCAL_TALK.targetMin}〜${LOCAL_TALK.targetMax}字（長くても80字）。1〜3行。説明・理由・オチ・締めの挨拶は足さない。
 - 話し言葉で、きれいに整えすぎない。「…」「笑」「ー！」のような、人が打つ崩しを1つ入れてよい。
