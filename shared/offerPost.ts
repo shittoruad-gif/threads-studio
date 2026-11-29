@@ -37,6 +37,10 @@ export interface OfferFacts {
   reason?: string | null;
   /** 注意書き（例：予約制です） */
   note?: string | null;
+  /** 読む人の「こうしたい・こうして欲しい」（例：肩と首をしっかりほぐして欲しい）。文では「〜方」に続く */
+  wish?: string | null;
+  /** 文の終わりに絵文字を1つ付けるか */
+  emoji?: boolean;
 }
 
 /** 1回の登録で予約する本数・間隔・時刻（docs/scaling-thresholds.md にも同じ数字を書く） */
@@ -110,6 +114,7 @@ export function checkOfferInput(raw: any, nowMs: number): OfferCheck {
   const menu = cleanOfferText(raw?.menu, 30);
   const reason = cleanOfferText(raw?.reason, 50);
   const note = cleanOfferText(raw?.note, 50);
+  const wish = cleanOfferText(raw?.wish, 30).replace(/(方|人)$/, "");
   const areas = (Array.isArray(raw?.areas) ? raw.areas : [])
     .map((a: unknown) => cleanOfferText(a, 12)).filter(Boolean).slice(0, 3) as string[];
   const minutes = Number(raw?.minutes);
@@ -139,11 +144,12 @@ export function checkOfferInput(raw: any, nowMs: number): OfferCheck {
   areas.forEach((a) => checkFree("地域", a, errors));
   checkFree("何のための募集か", reason, errors);
   checkFree("注意書き", note, errors);
+  checkFree("どんな方に来てほしいか", wish, errors);
   if (raw?.confirmed !== true) errors.push("「時間と金額は、実際のとおりです」にチェックを入れてください。");
 
   const uniq = Array.from(new Set(errors));
   if (uniq.length > 0) return { ok: false, errors: uniq, facts: null };
-  return { ok: true, errors: [], facts: { menu, minutes, priceYen, areas, kind, audience, apply, seats, until, reason: reason || null, note: note || null } };
+  return { ok: true, errors: [], facts: { menu, minutes, priceYen, areas, kind, audience, apply, seats, until, reason: reason || null, note: note || null, wish: wish || null, emoji: raw?.emoji === true } };
 }
 
 /**
@@ -162,66 +168,69 @@ export function areaDefaults(area: string | null | undefined): string[] {
 }
 
 // ==================== 文の型（自前の言い回し。お店の事実をはめるだけ） ====================
+//
+// ★2026-11-29 三上様「全然参考元の文章と違う」：最初の型は、事実を1行ずつ並べた案内文になっていた。
+//   問い合わせにつながっている投稿は、①話しかける口調 ②2〜4行で短い ③読む人の「こうして欲しい」が入っている
+//   ④金額はさらっと一言 ⑤最後は小さなお願い、でできている。型をこの5つに合わせて作り直した。
+//   言い回しそのものは自前（他のアカウントの文をなぞらない）。
 
-export const priceText = (yen: number) => `${yen.toLocaleString("ja-JP")}円（税込）`;
+export const priceText = (yen: number) => `${yen.toLocaleString("ja-JP")}円`;
 
 export function untilText(ymd: string): string {
   const [, m, d] = ymd.split("-").map(Number);
   return `${m}月${d}日まで`;
 }
 
-const AUDIENCE_LABEL: Record<OfferAudience, string> = { anyone: "", women: "女性の方", first: "初めての方" };
-
-const APPLY_LINES: Record<OfferApply, readonly string[]> = {
-  comment: [
-    "気になる方は、この投稿にコメントをください。",
-    "「気になる」のひと言だけでも大丈夫です。コメントをお待ちしています。",
-    "受けてみたい方は、コメントで教えてください。",
-    "質問だけでも大丈夫です。コメントで声をかけてください。",
-  ],
-  dm: [
-    "気になる方は、DMで声をかけてください。",
-    "「気になる」のひと言だけでも大丈夫です。DMをお待ちしています。",
-    "受けてみたい方は、DMで教えてください。",
-    "質問だけでも大丈夫です。DMで声をかけてください。",
-  ],
-};
+const EMOJIS = ["😊", "🙌", "🙏", "😊"] as const;
 
 interface Parts {
-  A: string; menu: string; min: string; price: string;
-  cond: string; reason: string; note: string; monitor: string; apply: string;
+  A: string; menu: string; wish: string; who: string;
+  /** 「45分で2,980円です。」（初めての方が対象なら「初めての方は、45分で2,980円です。」） */
+  priceLine: string;
+  /** 「ピラティス、45分で2,980円です。」（初めての方が対象なら「ピラティス、初めての方は45分で2,980円です。」） */
+  menuPrice: string;
+  /** 人数・期限・女性の方が対象（型の文に入らなかったとき）・注意書き。無ければ空 */
+  extra: string[];
+  reason: string; monitor: string;
+  /** コメント／DM */
+  via: string; e: string;
 }
 
 type Template = { key: string; when?: (f: OfferFacts) => boolean; lines: (p: Parts) => string[] };
 
+const hasWish = (f: OfferFacts) => Boolean(f.wish);
+
 /**
- * 型は6つ。どれも「地域・メニュー・時間・金額・声のかけ方」が入る。
- * 言い回しは自前で書いたもの（他のアカウントの投稿の文をなぞらない）。
+ * 型は7つ。どれも「地域・メニュー・時間・金額」が入り、話しかける口調で、2〜5行。
  */
 export const OFFER_TEMPLATES: readonly Template[] = [
   { key: "ask",
-    lines: (p) => [`${p.A}で、${p.menu}を受けてみたい方はいらっしゃいますか。`, `${p.min}、${p.price}です。`, p.monitor, p.cond, p.note, p.apply] },
-  { key: "request",
-    lines: (p) => [`${p.A}の方へ、ひとつお願いです。`, `${p.menu}（${p.min}）を受けてくださる方を探しています。`, `料金は${p.price}です。`, p.monitor, p.cond, p.note, p.apply] },
-  { key: "facts",
-    lines: (p) => [`${p.menu}、${p.min}で${p.price}。`, `${p.A}でやっています。`, p.reason, p.monitor, p.cond, p.note, p.apply] },
+    lines: (p) => [`${p.A}あたりで、${p.menu}を受けてみたい${p.who}いませんか？`, p.monitor, p.priceLine.replace(/。$/, "") + (p.e || "。"), ...p.extra, p.via === "DM" ? "気になる方は、DMください。" : ""] },
+  { key: "shy", when: hasWish,
+    lines: (p) => ["あの、ひとつお願いがあって。", `${p.A}で、${p.wish}${p.who}を探しています。`, p.monitor, p.menuPrice, ...p.extra, `気になったら、ひと言だけ${p.via}もらえるとうれしいです${p.e}`] },
   { key: "monitor", when: (f) => f.kind === "monitor",
-    lines: (p) => [`${p.A}で、${p.menu}のモニターさんを募集しています。`, p.reason, `時間は${p.min}、料金は${p.price}です。`, p.cond, p.note, p.apply] },
-  { key: "reason", when: (f) => Boolean(f.reason),
-    lines: (p) => [p.reason, `${p.A}で、${p.menu}を受けてくださる方を募集します。`, `${p.min}、${p.price}です。`, p.monitor, p.cond, p.note, p.apply] },
+    lines: (p) => [`${p.A}で、${p.menu}のモニターさんを探しています。`, p.reason, p.priceLine, ...p.extra, `協力してもいいよという${p.who}、${p.via}ください${p.e}`] },
+  { key: "entrust", when: hasWish,
+    lines: (p) => [`${p.A}に住んでいる方へ。`, `「${p.wish}」と思っている${p.who}、一度まかせてもらえませんか。`, p.monitor, p.menuPrice, ...p.extra, `${p.via}で声をかけてください${p.e}`] },
+  { key: "plain",
+    lines: (p) => [p.menuPrice, `${p.A}でやっています。`, p.monitor, ...p.extra, `受けてみたい${p.who}、${p.via}で教えてください${p.e}`] },
+  { key: "request",
+    lines: (p) => [`${p.A}の方に、お願いです。`, `${p.menu}を受けてくださる${p.who}を探しています。`, p.monitor, p.priceLine, ...p.extra, `「気になる」だけでも、${p.via}もらえたらうれしいです${p.e}`] },
   { key: "resident",
-    lines: (p) => [`${p.A}にお住まいの方へ。`, `${p.menu}を${p.min}、${p.price}で受けていただけます。`, p.monitor, p.cond, p.note, p.apply] },
+    lines: (p) => [`${p.A}の${p.who}、${p.menu}に興味ありませんか？`, p.monitor, p.priceLine, ...p.extra, `質問だけでも大丈夫です。${p.via}待っています${p.e}`] },
 ];
 
-const sentence = (s: string | null | undefined) => (s ? `${s}。` : "");
+/** 注意書きを1文にする（「予約制」→「予約制です。」） */
+export function noteLine(note: string | null | undefined): string {
+  const n = String(note ?? "").trim();
+  if (!n) return "";
+  return /(です|ます|ません|ください|下さい)$/.test(n) ? `${n}。` : `${n}です。`;
+}
 
-/** 対象・人数・期限を1行にまとめる（どれも無ければ空） */
-export function condLine(f: OfferFacts): string {
-  const head = AUDIENCE_LABEL[f.audience] ? `${AUDIENCE_LABEL[f.audience]}が対象` : "";
+/** 人数・期限を1行にまとめる（どれも無ければ空） */
+export function limitLine(f: OfferFacts): string {
   const tail = [f.seats ? `${f.seats}名さままで` : "", f.until ? untilText(f.until) : ""].filter(Boolean);
-  if (!head && tail.length === 0) return "";
-  if (tail.length === 0) return `今回は、${head}です。`;
-  return `今回は、${head ? `${head}で、` : ""}${tail.join("、")}の${f.until ? "受付" : "募集"}です。`;
+  return tail.length > 0 ? `${tail.join("、")}です。` : "";
 }
 
 /** その登録で使える型（順番は固定。i 本目は i 番目の型） */
@@ -234,18 +243,21 @@ export function templatesFor(f: OfferFacts): readonly Template[] {
 /** i 本目の投稿の文を作る */
 export function renderOffer(f: OfferFacts, i: number): string {
   const list = templatesFor(f);
-  const t = list[((i % list.length) + list.length) % list.length];
-  const applies = APPLY_LINES[f.apply];
+  const n = ((i % list.length) + list.length) % list.length;
+  const t = list[n];
+  const base = `${f.minutes}分で${priceText(f.priceYen)}です。`;
   const p: Parts = {
     A: f.areas.join("、"),
     menu: f.menu,
-    min: `${f.minutes}分`,
-    price: priceText(f.priceYen),
-    cond: condLine(f),
-    reason: f.reason ? `${f.reason.replace(/のため$/, "")}のための募集です。` : "",
-    note: sentence(f.note),
-    monitor: f.kind === "monitor" && t.key !== "monitor" ? "モニターとしての募集です。" : "",
-    apply: applies[((i % applies.length) + applies.length) % applies.length],
+    wish: String(f.wish ?? ""),
+    who: f.audience === "women" ? "女性の方" : "方",
+    priceLine: f.audience === "first" ? `初めての方は、${base}` : base,
+    menuPrice: `${f.menu}、${f.audience === "first" ? "初めての方は" : ""}${base}`,
+    extra: [limitLine(f), noteLine(f.note)].filter(Boolean),
+    reason: f.reason ? `${f.reason.replace(/のため$/, "")}のためです。` : "",
+    monitor: f.kind === "monitor" && t.key !== "monitor" ? "モニターさんの募集です。" : "",
+    via: f.apply === "dm" ? "DM" : "コメント",
+    e: f.emoji ? EMOJIS[n % EMOJIS.length] : "",
   };
   return t.lines(p).filter(Boolean).join("\n");
 }

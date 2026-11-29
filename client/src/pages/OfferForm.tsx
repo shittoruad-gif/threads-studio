@@ -19,6 +19,10 @@ const AUDIENCES = [
   { v: 'women', label: '女性の方' },
   { v: 'first', label: '初めての方' },
 ] as const;
+const EMOJI_CHOICES = [
+  { v: 'yes', label: '付ける' },
+  { v: 'no', label: '付けない' },
+] as const;
 const APPLIES = [
   { v: 'comment', label: '投稿へのコメント' },
   { v: 'dm', label: 'DM（メッセージ）' },
@@ -83,6 +87,8 @@ export default function OfferForm() {
   const [until, setUntil] = useState('');
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
+  const [wish, setWish] = useState('');
+  const [emoji, setEmoji] = useState<'yes' | 'no'>('yes');
   const [apply, setApply] = useState<'comment' | 'dm'>('comment');
   const [confirmed, setConfirmed] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
@@ -97,7 +103,7 @@ export default function OfferForm() {
     kind, menu: menu.trim(), minutes: Number(minutes || 0), priceYen: Number(price || 0),
     areas: areas.map((a) => a.trim()).filter(Boolean), audience, apply,
     seats: seats ? Number(seats) : null, until: until || null,
-    reason: reason.trim() || null, note: note.trim() || null, confirmed,
+    reason: reason.trim() || null, note: note.trim() || null, wish: wish.trim() || null, emoji: emoji === 'yes', confirmed,
   });
 
   if (!token || info.data?.ok === false || info.isError) {
@@ -234,11 +240,15 @@ export default function OfferForm() {
           ))}
         </Section>
 
-        <Section no={5} title="どなたが対象ですか">
+        <Section no={5} title="どんな方に来てほしいですか" note="「〜したい」「〜して欲しい」の形で、ひとつだけ。投稿では「（ここに書いた言葉）方を探しています」という文になります。体の結果を言い切る言葉は入れられません。空のままでも大丈夫です。">
+          <Input value={wish} maxLength={30} onChange={(e) => setWish(e.target.value)} placeholder="例：肩と首をしっかりほぐして欲しい" />
+        </Section>
+
+        <Section no={6} title="どなたが対象ですか">
           <Choice name="audience" options={AUDIENCES} value={audience} onChange={setAudience} />
         </Section>
 
-        <Section no={6} title="人数や期限はありますか" note="決まっているときだけ入れてください。空のままで大丈夫です。">
+        <Section no={7} title="人数や期限はありますか" note="決まっているときだけ入れてください。空のままで大丈夫です。">
           <div className="grid grid-cols-2 gap-3">
             <label className="space-y-1 text-sm"><span className="font-medium">人数（名）</span>
               <Input inputMode="numeric" value={seats} maxLength={3} onChange={(e) => setSeats(onlyDigits(e.target.value))} placeholder="例：5" /></label>
@@ -247,16 +257,20 @@ export default function OfferForm() {
           </div>
         </Section>
 
-        <Section no={7} title="何のための募集ですか" note="無ければ空のままで大丈夫です。投稿では「〜のための募集です。」という文になります。数字や値引きの言葉は入れられません。">
+        <Section no={8} title="何のための募集ですか" note="無ければ空のままで大丈夫です。モニターさんの募集のときに「〜のためです。」という文になります。数字や値引きの言葉は入れられません。">
           <Input value={reason} maxLength={50} onChange={(e) => setReason(e.target.value)} placeholder="例：オープンに向けた練習" />
         </Section>
 
-        <Section no={8} title="注意書きがあれば教えてください" note="無ければ空のままで大丈夫です。">
+        <Section no={9} title="注意書きがあれば教えてください" note="無ければ空のままで大丈夫です。">
           <Input value={note} maxLength={50} onChange={(e) => setNote(e.target.value)} placeholder="例：予約制です" />
         </Section>
 
-        <Section no={9} title="気になった方には、どこで声をかけてもらいますか">
+        <Section no={10} title="気になった方には、どこで声をかけてもらいますか">
           <Choice name="apply" options={APPLIES} value={apply} onChange={setApply} />
+        </Section>
+
+        <Section no={11} title="文の終わりに、絵文字を1つ付けますか">
+          <Choice name="emoji" options={EMOJI_CHOICES} value={emoji} onChange={setEmoji} />
         </Section>
 
         <label className="flex items-start gap-3 rounded-xl border bg-white p-4 text-sm leading-relaxed">

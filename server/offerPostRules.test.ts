@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { checkOfferInput, renderOffer, offerFactsOk, planOfferSlots, buildOfferDrafts, templatesFor, areaDefaults, condLine, OFFER_RULES, type OfferFacts } from "../shared/offerPost";
+import { checkOfferInput, renderOffer, offerFactsOk, planOfferSlots, buildOfferDrafts, templatesFor, areaDefaults, noteLine, limitLine, OFFER_RULES, type OfferFacts } from "../shared/offerPost";
 
 const NOW = Date.parse("2026-11-29T03:00:00Z"); // JST 11/29 12:00
 const base = { menu: "ヘッドスパ", minutes: 45, priceYen: 1980, areas: ["岡山", "総社"], kind: "menu", audience: "anyone", apply: "comment", confirmed: true };
@@ -38,20 +38,40 @@ describe("募集の投稿：入力の検査", () => {
 });
 
 describe("募集の投稿：文と数字の照合", () => {
-  it("どの型でも、地域・メニュー・時間・金額・声のかけ方が入り、数字は登録どおり", () => {
-    const f = facts({ kind: "monitor", seats: 5, until: "2026-12-20", reason: "オープンに向けた練習", note: "予約制です", audience: "women" });
+  it("どの型でも、地域・メニュー・時間・金額・声のかけ先が入り、数字は登録どおり", () => {
+    const f = facts({ kind: "monitor", seats: 5, until: "2026-12-20", reason: "オープンに向けた練習", note: "予約制", audience: "women", wish: "肩と首をしっかりほぐして欲しい" });
     const n = templatesFor(f).length;
-    expect(n).toBe(6);
+    expect(n).toBe(7);
     for (let i = 0; i < n; i++) {
       const t = renderOffer(f, i);
       expect(t).toContain("岡山、総社");
       expect(t).toContain("ヘッドスパ");
-      expect(t).toContain("45分");
-      expect(t).toContain("1,980円（税込）");
-      expect(t).toMatch(/コメント/);
+      expect(t).toContain("45分で1,980円です");
+      expect(t).toContain("女性の方");
+      expect(t).toContain("5名さままで、12月20日までです。");
+      expect(t).toContain("予約制です。");
+      expect(t).toMatch(/コメント|いませんか/);
       expect(t).toMatch(/モニター/);
       expect(offerFactsOk(t, f)).toBe(true);
     }
+  });
+  it("何も足していない登録は、2〜4行の短い文になる", () => {
+    const f = facts();
+    for (let i = 0; i < templatesFor(f).length; i++) {
+      const lines = renderOffer(f, i).split("\n");
+      expect(lines.length).toBeGreaterThanOrEqual(2);
+      expect(lines.length).toBeLessThanOrEqual(4);
+    }
+    expect(renderOffer(f, 0)).toBe("岡山、総社あたりで、ヘッドスパを受けてみたい方いませんか？\n45分で1,980円です。");
+  });
+  it("「こうして欲しい」があるときだけ、その型が使われる", () => {
+    expect(templatesFor(facts()).map((t) => t.key)).toEqual(["ask", "plain", "request", "resident"]);
+    const f = facts({ wish: "姿勢を整えたい" });
+    expect(templatesFor(f).map((t) => t.key)).toEqual(["ask", "shy", "entrust", "plain", "request", "resident"]);
+    expect(renderOffer(f, 1)).toContain("岡山、総社で、姿勢を整えたい方を探しています。");
+  });
+  it("初めての方が対象なら、金額の文に入る", () => {
+    expect(renderOffer(facts({ audience: "first" }), 0)).toContain("初めての方は、45分で1,980円です。");
   });
   it("登録と違う金額・時間・人数・日付が入った文は通さない", () => {
     const f = facts({ seats: 5, until: "2026-12-20" });
@@ -71,18 +91,21 @@ describe("募集の投稿：文と数字の照合", () => {
     const f = facts({ apply: "dm" });
     for (let i = 0; i < 4; i++) { expect(renderOffer(f, i)).toMatch(/DM/); expect(renderOffer(f, i)).not.toMatch(/コメント/); }
   });
-  it("リンク・ハッシュタグ・絵文字は入らない", () => {
-    const f = facts({ reason: "オープンに向けた練習" });
+  it("リンク・ハッシュタグは入らない。絵文字は、選んだときだけ1つ", () => {
+    const f = facts({ wish: "姿勢を整えたい" });
     for (let i = 0; i < 6; i++) expect(renderOffer(f, i)).not.toMatch(/https?:|#|＃|\p{Extended_Pictographic}/u);
+    for (let i = 0; i < 6; i++) expect((renderOffer({ ...f, emoji: true }, i).match(/\p{Extended_Pictographic}/gu) ?? []).length).toBe(1);
   });
-});
-
-describe("募集の投稿：対象・人数・期限の1行", () => {
-  it("あるものだけを1行にまとめる", () => {
-    expect(condLine(facts())).toBe("");
-    expect(condLine(facts({ audience: "women" }))).toBe("今回は、女性の方が対象です。");
-    expect(condLine(facts({ seats: 5 }))).toBe("今回は、5名さままでの募集です。");
-    expect(condLine(facts({ audience: "first", seats: 5, until: "2026-12-20" }))).toBe("今回は、初めての方が対象で、5名さままで、12月20日までの受付です。");
+  it("注意書きは1文にそろえる", () => {
+    expect(noteLine("予約制")).toBe("予約制です。");
+    expect(noteLine("予約制です")).toBe("予約制です。");
+    expect(noteLine("お子さま連れでも来られます")).toBe("お子さま連れでも来られます。");
+    expect(noteLine("")).toBe("");
+  });
+  it("人数・期限は、あるものだけを1行にまとめる", () => {
+    expect(limitLine(facts())).toBe("");
+    expect(limitLine(facts({ seats: 5 }))).toBe("5名さままでです。");
+    expect(limitLine(facts({ seats: 5, until: "2026-12-20" }))).toBe("5名さままで、12月20日までです。");
   });
 });
 
@@ -100,7 +123,7 @@ describe("募集の投稿：出す日", () => {
     const { drafts, error } = buildOfferDrafts(facts(), NOW);
     expect(error).toBeNull();
     expect(drafts.length).toBe(4);
-    expect(new Set(drafts.map((d) => d.text.split("\n")[0])).size).toBe(4);
+    expect(new Set(drafts.map((d) => d.text)).size).toBe(4);
   });
 });
 

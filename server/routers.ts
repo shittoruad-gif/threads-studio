@@ -170,6 +170,8 @@ const OFFER_INPUT = z.object({
   until: z.string().max(10).nullable().optional(),
   reason: z.string().max(100).nullable().optional(),
   note: z.string().max(100).nullable().optional(),
+  wish: z.string().max(60).nullable().optional(),
+  emoji: z.boolean().optional(),
   confirmed: z.boolean(),
 });
 
