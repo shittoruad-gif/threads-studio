@@ -157,6 +157,22 @@ async function finalizeThreadsConnect(userId: number, profile: any, longLivedTok
   return { success: true as const, needsConfirm: false as const, profile, isReconnection: isReconnection || isReactivation };
 }
 
+// 募集の投稿フォームの入力（中身の検査は shared/offerPost.ts の checkOfferInput。ここは形と長さだけ）
+const OFFER_INPUT = z.object({
+  menu: z.string().max(60),
+  minutes: z.number().int().min(0).max(100000),
+  priceYen: z.number().int().min(0).max(100000000),
+  areas: z.array(z.string().max(30)).max(3),
+  kind: z.enum(['menu', 'monitor']),
+  audience: z.enum(['anyone', 'women', 'first']),
+  apply: z.enum(['comment', 'dm']),
+  seats: z.number().int().min(0).max(100000).nullable().optional(),
+  until: z.string().max(10).nullable().optional(),
+  reason: z.string().max(100).nullable().optional(),
+  note: z.string().max(100).nullable().optional(),
+  confirmed: z.boolean(),
+});
+
 export const appRouter = router({
   system: systemRouter,
 
@@ -5142,6 +5158,55 @@ ${input.commentText}
         { const pj: any = await db.getProjectById(projectId); if (pj?.userId && !(await db.hasServiceAccess(pj.userId))) throw new TRPCError({ code: 'FORBIDDEN', message: '現在このフォームは受け付けていません。お手数ですが担当者にお知らせください。' }); }
         const { t: _t, ...rest } = input;
         return await submitMaterialForm(projectId, rest);
+      }),
+  }),
+
+  // ============ 募集の投稿フォーム（2026-11-29 三上様指示・server/offerPost.ts） ============
+  //   お店の方が、LINEで届いたリンク（署名つき・ログイン不要）から、メニュー・時間・金額を入れる。
+  //   文はその数字だけから作り（AIは使わない）、出来上がった文を見て「予約する」を押した分だけ予約する。
+  //   ★ログインなしで呼べる理由：お店の方はLINEから開くため。署名つきリンクを持つ方だけが、そのお店の分だけ触れる。
+  offerForm: router({
+    get: publicProcedure
+      .input(z.object({ t: z.string().max(600) }))
+      .query(async ({ input }) => {
+        const { verifyOfferFormToken, getOfferFormInfo } = await import('./offerPost');
+        const projectId = verifyOfferFormToken(input.t);
+        if (!projectId) return { ok: false as const };
+        const info = await getOfferFormInfo(projectId);
+        if (!info) return { ok: false as const };
+        return { ok: true as const, ...info };
+      }),
+    preview: publicProcedure
+      .input(z.object({ t: z.string().max(600), offer: OFFER_INPUT }))
+      .mutation(async ({ input }) => {
+        const { verifyOfferFormToken, previewOffer } = await import('./offerPost');
+        if (!verifyOfferFormToken(input.t)) throw new TRPCError({ code: 'FORBIDDEN', message: 'リンクの有効期限が切れています。公式LINEからご連絡ください。' });
+        const r = previewOffer(input.offer);
+        return { ok: r.ok, errors: r.errors, drafts: r.drafts.map((d) => ({ ymd: d.ymd, text: d.text })) };
+      }),
+    submit: publicProcedure
+      .input(z.object({ t: z.string().max(600), offer: OFFER_INPUT }))
+      .mutation(async ({ input }) => {
+        const { verifyOfferFormToken, submitOffer, OfferError } = await import('./offerPost');
+        const projectId = verifyOfferFormToken(input.t);
+        if (!projectId) throw new TRPCError({ code: 'FORBIDDEN', message: 'リンクの有効期限が切れています。公式LINEからご連絡ください。' });
+        { const pj: any = await db.getProjectById(projectId); if (!pj?.userId || !(await db.hasServiceAccess(pj.userId))) throw new TRPCError({ code: 'FORBIDDEN', message: '現在このフォームは受け付けていません。公式LINEからご連絡ください。' }); }
+        try {
+          const r = await submitOffer(projectId, input.offer);
+          return { ok: true as const, requireApproval: r.requireApproval, replaced: r.replaced, drafts: r.drafts.map((d) => ({ ymd: d.ymd, text: d.text })) };
+        } catch (e) {
+          if (e instanceof OfferError) throw new TRPCError({ code: 'BAD_REQUEST', message: e.message });
+          throw e;
+        }
+      }),
+    stop: publicProcedure
+      .input(z.object({ t: z.string().max(600) }))
+      .mutation(async ({ input }) => {
+        const { verifyOfferFormToken, stopOffers } = await import('./offerPost');
+        const projectId = verifyOfferFormToken(input.t);
+        if (!projectId) throw new TRPCError({ code: 'FORBIDDEN', message: 'リンクの有効期限が切れています。公式LINEからご連絡ください。' });
+        const r = await stopOffers(projectId);
+        return { ok: true as const, canceledPosts: r.canceledPosts };
       }),
   }),
 
