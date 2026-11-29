@@ -1691,32 +1691,11 @@ async function startServer() {
       const hasCorrectSchema = rows?.[0]?.cnt > 0;
 
       if (!hasCorrectSchema) {
-        console.log("[DB] Schema mismatch detected - rebuilding tables for Threads Studio...");
+        console.warn("[DB] Schema mismatch detected - applying missing tables/columns only (no DROP)");
 
-        // Drop old tables that conflict (from previous Zoom app)
-        const oldTables = [
-          '__drizzle_migrations',
-          'userHistoryFavorites', 'userFavorites', 'userCoupons',
-          'aiChatMessages', 'aiChatConversations',
-          'aiGenerationHistory', 'aiGenerationUsage', 'aiGenerationPresets', 'aiGenerationTemplates',
-          'postAnalytics', 'scheduledPosts', 'creditTransactions', 'referrals',
-          'passwordResetTokens', 'subscriptions', 'threadsAccounts', 'projects',
-          'templates', 'coupons', 'plans', 'users',
-          // Old Zoom app tables
-          'app_settings', 'chatbot_logs', 'chatbot_nodes', 'chatbot_scenarios',
-          'client_invitations', 'client_users', 'industry_templates',
-          'invitation_templates', 'meetings', 'message_logs', 'passcodes',
-          'recurring_meetings', 'rich_menus', 'step_messages', 'step_scenarios',
-          'zoom_settings'
-        ];
-
-        for (const table of oldTables) {
-          try {
-            await database.execute(sql.raw(`DROP TABLE IF EXISTS \`${table}\``));
-          } catch (e: any) {
-            // FK constraints may prevent drop, try again after disabling checks
-          }
-        }
+        // 以前はここで全表を DROP して作り直していた（旧アプリからの移行用）。
+        // 判定の問い合わせが1回失敗するだけでお客様のデータが全部消えるため、表は決して消さない。
+        // 無い表・無い列だけを下の SQL で足す（すでにある物は isAlreadyExistsError で飛ばす）。
 
         // Now read and apply the latest migration SQL to create fresh tables
         const fs = await import("fs");
