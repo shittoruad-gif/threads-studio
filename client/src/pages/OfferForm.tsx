@@ -239,8 +239,8 @@ export default function OfferForm() {
           ))}
         </Section>
 
-        <Section no={5} title="どんな方に来てほしいですか" note="「〜したい」「〜して欲しい」の形で、ひとつだけ。投稿では「（ここに書いた言葉）方を探しています」という文になります。体の結果を言い切る言葉は入れられません。空のままでも大丈夫です。">
-          <Input value={wish} maxLength={30} onChange={(e) => setWish(e.target.value)} placeholder="例：肩と首をしっかりほぐして欲しい" />
+        <Section no={5} title="どんな方に来てほしいですか" note="「〜したい」「〜して欲しい」の形で、ひとつだけ。投稿では「（ここに書いた言葉）方。」という呼びかけになります。体の結果を言い切る言葉は入れられません。空のままだと、作る投稿が2本になります。">
+          <Input value={wish} maxLength={30} onChange={(e) => setWish(e.target.value)} placeholder="例：背中や腰まわりをゆっくり動かしたい" />
         </Section>
 
         <Section no={6} title="どなたが対象ですか">

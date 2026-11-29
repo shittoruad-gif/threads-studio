@@ -37,64 +37,65 @@ describe("募集の投稿：入力の検査", () => {
   });
 });
 
-describe("募集の投稿：文と数字の照合", () => {
-  it("どの型でも、地域・メニュー・時間・金額・声のかけ先が入り、数字は登録どおり", () => {
-    const f = facts({ kind: "monitor", seats: 5, until: "2026-12-20", reason: "オープンに向けた練習", note: "予約制", audience: "women", wish: "肩と首をしっかりほぐして欲しい" });
-    const n = templatesFor(f).length;
-    expect(n).toBe(7);
-    for (let i = 0; i < n; i++) {
+describe("募集の投稿：4つの型（構造だけ借りた型）", () => {
+  const wishF = (over: Partial<OfferFacts> = {}) => facts({ wish: "背中や腰まわりをゆっくり動かしたい", audience: "first", ...over });
+  it("どの型でも、地域・メニュー・時間が入り、数字は登録どおり。リンク・ハッシュタグ・注意書きは入らない", () => {
+    const f = wishF({ kind: "monitor", seats: 5, until: "2026-12-20", reason: "オープンに向けた練習", audience: "women", emoji: true });
+    expect(templatesFor(f).map((t) => t.key)).toEqual(["ask", "challenge", "shy", "boshu"]);
+    for (let i = 0; i < 4; i++) {
       const t = renderOffer(f, i);
-      expect(t).toContain("岡山、総社");
+      expect(t).toMatch(/岡山/);
       expect(t).toContain("ヘッドスパ");
-      expect(t).toContain("45分で1,980円です");
-      expect(t).toContain("女性の方");
+      expect(t).toContain("45分");
       expect(t).toContain("5名さままで、12月20日までです。");
-      expect(t).not.toContain("予約制");
-      expect(t).toMatch(/コメント|いませんか/);
       expect(t).toMatch(/モニター/);
+      expect(t).not.toMatch(/https?:|#|＃|予約制/);
       expect(offerFactsOk(t, f)).toBe(true);
     }
   });
-  it("何も足していない登録は、2〜4行の短い文になる", () => {
-    const f = facts();
-    for (let i = 0; i < templatesFor(f).length; i++) {
-      const lines = renderOffer(f, i).split("\n");
-      expect(lines.length).toBeGreaterThanOrEqual(2);
-      expect(lines.length).toBeLessThanOrEqual(4);
-    }
-    expect(renderOffer(f, 0)).toBe("岡山、総社あたりで、ヘッドスパを受けてみたい方いませんか？\n45分で1,980円です。");
+  it("① 問いかけ：2行（間に空行）", () => {
+    expect(renderOffer(wishF({ emoji: true }), 0)).toBe("岡山、総社で、ヘッドスパをやってみたい方はいますか？\n\n初めての方は、45分1,980円で受けられます😊");
+    expect(renderOffer(facts(), 0)).toBe("岡山、総社で、ヘッドスパをやってみたい方はいますか？\n\n45分1,980円で受けられます。");
   });
-  it("「こうして欲しい」があるときだけ、その型が使われる", () => {
-    expect(templatesFor(facts()).map((t) => t.key)).toEqual(["ask", "plain", "request", "resident"]);
-    const f = facts({ wish: "姿勢を整えたい" });
-    expect(templatesFor(f).map((t) => t.key)).toEqual(["ask", "shy", "entrust", "plain", "request", "resident"]);
-    expect(renderOffer(f, 1)).toContain("岡山、総社で、姿勢を整えたい方を探しています。");
+  it("② 腕だめし：金額は入れない・体の結果を約束しない", () => {
+    const t = renderOffer(wishF({ emoji: true }), 1);
+    expect(t).toBe("岡山のあたりで、背中や腰まわりをゆっくり動かしたい方。\n\n45分のヘッドスパで、一緒に取り組んでみませんか？\n\n腕だめしさせてください。手を挙げてくれる方を待っています🙋‍♀️");
+    expect(t).not.toContain("円");
   });
-  it("初めての方が対象なら、金額の文に入る", () => {
-    expect(renderOffer(facts({ audience: "first" }), 0)).toContain("初めての方は、45分で1,980円です。");
+  it("③ ためらい：対象と金額が入る", () => {
+    const t = renderOffer(wishF({ emoji: true }), 2);
+    expect(t).toContain("えっと、、\nひとつ聞いてもいいですか、、\n岡山・総社で\nヘッドスパで背中や腰まわりをゆっくり動かしたい、、\n初めての方、いらっしゃいますか？\n45分【1,980円】です。");
+    expect(t.endsWith("コメントでこっそり教えてください🙌")).toBe(true);
+    expect(renderOffer(wishF({ audience: "anyone" }), 2)).toContain("そんな方、いらっしゃいますか？");
+  });
+  it("④ 募集：場所 → 何の募集か → ご相談 → 中身 → 手を挙げて（空の欄は空行にならない）", () => {
+    expect(renderOffer(wishF({ emoji: true }), 3)).toBe("📍岡山・総社\n\nヘッドスパ はじめての方を募集中\n\nご相談です！\n初めての方に、45分1,980円でヘッドスパを体験していただけます。\n\n一度やってみたい方、手を挙げてください🙋‍♀️");
+    expect(renderOffer(wishF({ emoji: false, audience: "anyone" }), 3)).toContain("【岡山・総社】\n\nヘッドスパ 受けてくださる方を募集中");
+  });
+  it("「どんな方に来てほしいか」が無ければ、①と④の2本だけ", () => {
+    expect(templatesFor(facts()).map((t) => t.key)).toEqual(["ask", "boshu"]);
+    expect(buildOfferDrafts(facts(), NOW).drafts.length).toBe(2);
+  });
+  it("DMを選んだら、DMで声をかける文になる", () => {
+    const f = wishF({ apply: "dm" });
+    for (let i = 0; i < 4; i++) { expect(renderOffer(f, i)).toMatch(/DM/); expect(renderOffer(f, i)).not.toMatch(/コメント/); }
+  });
+  it("絵文字は、選んだときだけ", () => {
+    for (let i = 0; i < 4; i++) expect(renderOffer(wishF({ emoji: false }), i)).not.toMatch(/\p{Extended_Pictographic}/u);
+    for (let i = 0; i < 4; i++) expect(renderOffer(wishF({ emoji: true }), i)).toMatch(/\p{Extended_Pictographic}/u);
+  });
+  it("モニターでない登録には、モニターの言葉が出ない", () => {
+    for (let i = 0; i < 4; i++) expect(renderOffer(wishF(), i)).not.toMatch(/モニター/);
   });
   it("登録と違う金額・時間・人数・日付が入った文は通さない", () => {
     const f = facts({ seats: 5, until: "2026-12-20" });
-    const t = renderOffer(f, 1);
+    const t = renderOffer(f, 0);
     expect(offerFactsOk(t.replace("1,980円", "1,650円"), f)).toBe(false);
     expect(offerFactsOk(t.replace("45分", "60分"), f)).toBe(false);
     expect(offerFactsOk(t.replace("5名", "3名"), f)).toBe(false);
     expect(offerFactsOk(t.replace("12月20日", "12月25日"), f)).toBe(false);
     expect(offerFactsOk(`${t}\n通常は5000円です。`, f)).toBe(false);
     expect(offerFactsOk(`${t}\n残り3枠です。`, f)).toBe(false);
-  });
-  it("モニターでない登録には、モニターの言葉が出ない", () => {
-    const f = facts();
-    for (let i = 0; i < 6; i++) expect(renderOffer(f, i)).not.toMatch(/モニター/);
-  });
-  it("DMを選んだら、コメントではなくDMで声をかける文になる", () => {
-    const f = facts({ apply: "dm" });
-    for (let i = 0; i < 4; i++) { expect(renderOffer(f, i)).toMatch(/DM/); expect(renderOffer(f, i)).not.toMatch(/コメント/); }
-  });
-  it("リンク・ハッシュタグは入らない。絵文字は、選んだときだけ1つ", () => {
-    const f = facts({ wish: "姿勢を整えたい" });
-    for (let i = 0; i < 6; i++) expect(renderOffer(f, i)).not.toMatch(/https?:|#|＃|\p{Extended_Pictographic}/u);
-    for (let i = 0; i < 6; i++) expect((renderOffer({ ...f, emoji: true }, i).match(/\p{Extended_Pictographic}/gu) ?? []).length).toBe(1);
   });
   it("人数・期限は、あるものだけを1行にまとめる", () => {
     expect(limitLine(facts())).toBe("");
@@ -114,7 +115,7 @@ describe("募集の投稿：出す日", () => {
     expect(planOfferSlots(NOW, "2026-12-06").map((x) => x.ymd)).toEqual(["2026-11-30", "2026-12-05"]);
   });
   it("下書きは本数ぶん作られ、1本ずつ型が違う", () => {
-    const { drafts, error } = buildOfferDrafts(facts(), NOW);
+    const { drafts, error } = buildOfferDrafts(facts({ wish: "姿勢を整えたい" }), NOW);
     expect(error).toBeNull();
     expect(drafts.length).toBe(4);
     expect(new Set(drafts.map((d) => d.text)).size).toBe(4);

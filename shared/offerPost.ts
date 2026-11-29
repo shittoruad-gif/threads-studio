@@ -167,12 +167,15 @@ export function areaDefaults(area: string | null | undefined): string[] {
   return out.slice(0, 3);
 }
 
-// ==================== 文の型（自前の言い回し。お店の事実をはめるだけ） ====================
+// ==================== 文の型（構造だけ借りて、言葉は自前） ====================
 //
-// ★2026-11-29 三上様「全然参考元の文章と違う」：最初の型は、事実を1行ずつ並べた案内文になっていた。
-//   問い合わせにつながっている投稿は、①話しかける口調 ②2〜4行で短い ③読む人の「こうして欲しい」が入っている
-//   ④金額はさらっと一言 ⑤最後は小さなお願い、でできている。型をこの5つに合わせて作り直した。
-//   言い回しそのものは自前（他のアカウントの文をなぞらない）。
+// ★2026-11-29 三上様：問い合わせにつながっている他店の投稿4本を参考に、「コピーせず、構造だけ借りて」作った4つの型
+//   （最初は事実を並べた案内文で「全然参考元と違う」、次の7つの型も差し替え。「この4つの構造でフォームの型を入れ替えて」）。
+//   ① 問いかけ：地域と人への問いかけ → 時間と金額をひと言
+//   ② 腕だめし：地域の人へ → こうしたい方へ呼びかけ → 腕だめしのお願い（体の結果は約束しない）
+//   ③ ためらい：ためらいの書き出し → 地域 → してほしいこと → 対象 → 金額 → そっと声をかけて
+//   ④ 募集：場所 → 何の募集か → ご相談 → 中身 → 手を挙げて
+//   ②③は「どんな方に来てほしいか（〜したい）」が入ったときだけ使う。
 
 export const priceText = (yen: number) => `${yen.toLocaleString("ja-JP")}円`;
 
@@ -181,43 +184,70 @@ export function untilText(ymd: string): string {
   return `${m}月${d}日まで`;
 }
 
-const EMOJIS = ["😊", "🙌", "🙏", "😊"] as const;
-
 interface Parts {
-  A: string; menu: string; wish: string; who: string;
-  /** 「45分で2,980円です。」（初めての方が対象なら「初めての方は、45分で2,980円です。」） */
-  priceLine: string;
-  /** 「ピラティス、45分で2,980円です。」（初めての方が対象なら「ピラティス、初めての方は45分で2,980円です。」） */
-  menuPrice: string;
+  /** 地域（「、」でつなぐ）／最初の地域だけ／「・」でつなぐ */
+  A: string; A1: string; Adot: string;
+  menu: string; wish: string; min: string; price: string;
+  /** 初めての方が対象のときだけ「初めての方は、」 */
+  firstPre: string;
+  /** 「初めての方」「女性の方」「方」 */
+  who: string;
   /** 人数・期限。無ければ空 */
   extra: string[];
-  reason: string; monitor: string;
-  /** コメント／DM */
-  via: string; e: string;
+  reason: string;
+  /** モニターの募集のときだけ「モニターさんとしての募集です。」 */
+  monitor: string;
+  isDm: boolean; isMonitor: boolean; audience: OfferAudience;
+  /** 絵文字（付けないときは空） */
+  e: (s: string) => string;
 }
 
 type Template = { key: string; when?: (f: OfferFacts) => boolean; lines: (p: Parts) => string[] };
 
 const hasWish = (f: OfferFacts) => Boolean(f.wish);
 
-/**
- * 型は7つ。どれも「地域・メニュー・時間・金額」が入り、話しかける口調で、2〜5行。
- */
+/** 段落の区切り（空の行）。空の欄（""）は行ごと落とし、これだけを空の行として残す */
+const BR = "\u0000";
+
 export const OFFER_TEMPLATES: readonly Template[] = [
+  // ① 問いかけ
   { key: "ask",
-    lines: (p) => [`${p.A}あたりで、${p.menu}を受けてみたい${p.who}いませんか？`, p.monitor, p.priceLine.replace(/。$/, "") + (p.e || "。"), ...p.extra, p.via === "DM" ? "気になる方は、DMください。" : ""] },
+    lines: (p) => [
+      `${p.A}で、${p.menu}をやってみたい${p.who}はいますか？`, BR,
+      `${p.firstPre}${p.min}${p.price}で受けられます${p.e("😊") || "。"}`,
+      p.monitor, ...p.extra,
+      p.isDm ? "気になる方は、DMください。" : "",
+    ] },
+  // ② 腕だめし
+  { key: "challenge", when: hasWish,
+    lines: (p) => [
+      `${p.A1}のあたりで、${p.wish}${p.who}。`, BR,
+      `${p.min}の${p.menu}で、一緒に取り組んでみませんか？`,
+      p.monitor, ...p.extra, BR,
+      `腕だめしさせてください。${p.isDm ? "DMで" : ""}手を挙げてくれる方を待っています${p.e("🙋‍♀️")}`,
+    ] },
+  // ③ ためらい
   { key: "shy", when: hasWish,
-    lines: (p) => ["あの、ひとつお願いがあって。", `${p.A}で、${p.wish}${p.who}を探しています。`, p.monitor, p.menuPrice, ...p.extra, `気になったら、ひと言だけ${p.via}もらえるとうれしいです${p.e}`] },
-  { key: "monitor", when: (f) => f.kind === "monitor",
-    lines: (p) => [`${p.A}で、${p.menu}のモニターさんを探しています。`, p.reason, p.priceLine, ...p.extra, `協力してもいいよという${p.who}、${p.via}ください${p.e}`] },
-  { key: "entrust", when: hasWish,
-    lines: (p) => [`${p.A}に住んでいる方へ。`, `「${p.wish}」と思っている${p.who}、一度まかせてもらえませんか。`, p.monitor, p.menuPrice, ...p.extra, `${p.via}で声をかけてください${p.e}`] },
-  { key: "plain",
-    lines: (p) => [p.menuPrice, `${p.A}でやっています。`, p.monitor, ...p.extra, `受けてみたい${p.who}、${p.via}で教えてください${p.e}`] },
-  { key: "request",
-    lines: (p) => [`${p.A}の方に、お願いです。`, `${p.menu}を受けてくださる${p.who}を探しています。`, p.monitor, p.priceLine, ...p.extra, `「気になる」だけでも、${p.via}もらえたらうれしいです${p.e}`] },
-  { key: "resident",
-    lines: (p) => [`${p.A}の${p.who}、${p.menu}に興味ありませんか？`, p.monitor, p.priceLine, ...p.extra, `質問だけでも大丈夫です。${p.via}待っています${p.e}`] },
+    lines: (p) => [
+      "えっと、、", "ひとつ聞いてもいいですか、、",
+      `${p.Adot}で`, `${p.menu}で${p.wish}、、`,
+      `${p.who === "方" ? "そんな方" : p.who}、いらっしゃいますか？`,
+      `${p.min}【${p.price}】です。`,
+      p.monitor, ...p.extra,
+      "ちょっと行ってみたいかも、と思ったら",
+      `${p.isDm ? "DM" : "コメント"}でこっそり教えてください${p.e("🙌")}`,
+    ] },
+  // ④ 募集
+  { key: "boshu",
+    lines: (p) => [
+      p.e("📍") ? `📍${p.Adot}` : `【${p.Adot}】`, BR,
+      `${p.menu} ${p.isMonitor ? "モニターさん" : p.audience === "first" ? "はじめての方" : p.audience === "women" ? "女性の方" : "受けてくださる方"}を募集中`, BR,
+      "ご相談です！",
+      p.reason,
+      `${p.audience === "first" ? "初めての方に、" : ""}${p.min}${p.price}で${p.menu}を${p.audience === "first" ? "体験して" : "受けて"}いただけます。`,
+      ...p.extra, BR,
+      `一度やってみたい方、${p.isDm ? "DMで" : ""}手を挙げてください${p.e("🙋‍♀️")}`,
+    ] },
 ];
 
 /** 人数・期限を1行にまとめる（どれも無ければ空） */
@@ -228,32 +258,35 @@ export function limitLine(f: OfferFacts): string {
 
 /** その登録で使える型（順番は固定。i 本目は i 番目の型） */
 export function templatesFor(f: OfferFacts): readonly Template[] {
-  const usable = OFFER_TEMPLATES.filter((t) => !t.when || t.when(f));
-  // モニターの募集は、モニターの型を1本目にする
-  return f.kind === "monitor" ? [...usable.filter((t) => t.key === "monitor"), ...usable.filter((t) => t.key !== "monitor")] : usable;
+  return OFFER_TEMPLATES.filter((t) => !t.when || t.when(f));
 }
 
 /** i 本目の投稿の文を作る */
 export function renderOffer(f: OfferFacts, i: number): string {
   const list = templatesFor(f);
-  const n = ((i % list.length) + list.length) % list.length;
-  const t = list[n];
-  const base = `${f.minutes}分で${priceText(f.priceYen)}です。`;
+  const t = list[((i % list.length) + list.length) % list.length];
   const p: Parts = {
-    A: f.areas.join("、"),
-    menu: f.menu,
-    wish: String(f.wish ?? ""),
-    who: f.audience === "women" ? "女性の方" : "方",
-    priceLine: f.audience === "first" ? `初めての方は、${base}` : base,
-    menuPrice: `${f.menu}、${f.audience === "first" ? "初めての方は" : ""}${base}`,
-    // ★注意書き（「予約制です」など）は文に入れない（2026-11-29 三上様「予約制ですと言う言葉は要らない」。参考の投稿にも無い）
+    A: f.areas.join("、"), A1: f.areas[0] ?? "", Adot: f.areas.join("・"),
+    menu: f.menu, wish: String(f.wish ?? ""),
+    min: `${f.minutes}分`, price: priceText(f.priceYen),
+    firstPre: f.audience === "first" ? "初めての方は、" : "",
+    who: f.audience === "women" ? "女性の方" : f.audience === "first" && t.key === "shy" ? "初めての方" : "方",
+    // ★注意書き（「予約制です」など）は文に入れない（2026-11-29 三上様「予約制ですと言う言葉は要らない」）
     extra: [limitLine(f)].filter(Boolean),
-    reason: f.reason ? `${f.reason.replace(/のため$/, "")}のためです。` : "",
-    monitor: f.kind === "monitor" && t.key !== "monitor" ? "モニターさんの募集です。" : "",
-    via: f.apply === "dm" ? "DM" : "コメント",
-    e: f.emoji ? EMOJIS[n % EMOJIS.length] : "",
+    reason: f.kind === "monitor" && f.reason ? `${f.reason.replace(/のため$/, "")}のためです。` : "",
+    monitor: f.kind === "monitor" && t.key !== "boshu" ? "モニターさんとしての募集です。" : "",
+    isDm: f.apply === "dm", isMonitor: f.kind === "monitor", audience: f.audience,
+    e: (s: string) => (f.emoji ? s : ""),
   };
-  return t.lines(p).filter(Boolean).join("\n");
+  const lines = t.lines(p).filter((l) => Boolean(l)).map((l) => (l === BR ? "" : l));
+  // 空の行が続く・端に残るのを整える（空の行は段落の区切りにだけ使う）
+  const out: string[] = [];
+  for (const l of lines) {
+    if (l === "" && (out.length === 0 || out[out.length - 1] === "")) continue;
+    out.push(l);
+  }
+  while (out.length && out[out.length - 1] === "") out.pop();
+  return out.join("\n");
 }
 
 // ==================== 出来上がった文の検査（登録と違う数字を1つも通さない） ====================
@@ -266,7 +299,8 @@ const toHalf = (s: string) => s.replace(/[０-９]/g, (c) => String.fromCharCode
  */
 export function offerFactsOk(text: string, f: OfferFacts): boolean {
   const t = toHalf(String(text ?? ""));
-  if (!t.includes(`${f.minutes}分`) || !t.includes(`${f.priceYen}円`)) return false;
+  // 時間は必ず入れる。金額は、型によって入れない（腕だめしの型）ので、入っているなら登録どおりかだけを見る
+  if (!t.includes(`${f.minutes}分`)) return false;
   let rest = t;
   const take = (re: RegExp, okFn: (m: RegExpMatchArray) => boolean): boolean => {
     for (const m of Array.from(rest.matchAll(re))) if (!okFn(m)) return false;
@@ -302,13 +336,14 @@ export interface OfferDraft { index: number; ymd: string; scheduledAt: Date; tex
 
 /** 予約する投稿の一覧（文つき）。登録と違う数字の入った文があれば、その理由を返す */
 export function buildOfferDrafts(f: OfferFacts, nowMs: number): { drafts: OfferDraft[]; error: string | null } {
-  const slots = planOfferSlots(nowMs, f.until);
+  // 同じ文を2回出さない：使える型の数までにする（「どんな方に来てほしいか」が無ければ2本）
+  const slots = planOfferSlots(nowMs, f.until).slice(0, templatesFor(f).length);
   if (slots.length === 0) return { drafts: [], error: "期限までに出せる日がありません。期限を先の日付にしてください。" };
   const drafts = slots.map((s) => ({ index: s.index, ymd: s.ymd, scheduledAt: s.scheduledAt, text: renderOffer(f, s.index) }));
   for (const d of drafts) {
     if (!offerFactsOk(d.text, f)) return { drafts: [], error: "入力された内容から、時間・金額の正しい文を作れませんでした。数字はそれぞれの欄にだけ入れてください。" };
-    if (checkHealthClaims(d.text, { allowPrice: true }).hits.length > 0) return { drafts: [], error: "体の結果を言い切る表現が入っています。メニューの名前・理由・注意書きを見直してください。" };
-    if (d.text.length > 480) return { drafts: [], error: "文が長くなりすぎます。理由・注意書きを短くしてください。" };
+    if (checkHealthClaims(d.text, { allowPrice: true }).hits.length > 0) return { drafts: [], error: "体の結果を言い切る表現が入っています。メニューの名前・どんな方に来てほしいか・理由を見直してください。" };
+    if (d.text.length > 480) return { drafts: [], error: "文が長くなりすぎます。どんな方に来てほしいか・理由を短くしてください。" };
   }
   return { drafts, error: null };
 }
