@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { checkOfferInput, renderOffer, offerFactsOk, planOfferSlots, buildOfferDrafts, templatesFor, areaDefaults, noteLine, limitLine, OFFER_RULES, type OfferFacts } from "../shared/offerPost";
+import { checkOfferInput, renderOffer, offerFactsOk, planOfferSlots, buildOfferDrafts, templatesFor, areaDefaults, limitLine, OFFER_RULES, type OfferFacts } from "../shared/offerPost";
 
 const NOW = Date.parse("2026-11-29T03:00:00Z"); // JST 11/29 12:00
 const base = { menu: "ヘッドスパ", minutes: 45, priceYen: 1980, areas: ["岡山", "総社"], kind: "menu", audience: "anyone", apply: "comment", confirmed: true };
@@ -49,7 +49,7 @@ describe("募集の投稿：文と数字の照合", () => {
       expect(t).toContain("45分で1,980円です");
       expect(t).toContain("女性の方");
       expect(t).toContain("5名さままで、12月20日までです。");
-      expect(t).toContain("予約制です。");
+      expect(t).not.toContain("予約制");
       expect(t).toMatch(/コメント|いませんか/);
       expect(t).toMatch(/モニター/);
       expect(offerFactsOk(t, f)).toBe(true);
@@ -95,12 +95,6 @@ describe("募集の投稿：文と数字の照合", () => {
     const f = facts({ wish: "姿勢を整えたい" });
     for (let i = 0; i < 6; i++) expect(renderOffer(f, i)).not.toMatch(/https?:|#|＃|\p{Extended_Pictographic}/u);
     for (let i = 0; i < 6; i++) expect((renderOffer({ ...f, emoji: true }, i).match(/\p{Extended_Pictographic}/gu) ?? []).length).toBe(1);
-  });
-  it("注意書きは1文にそろえる", () => {
-    expect(noteLine("予約制")).toBe("予約制です。");
-    expect(noteLine("予約制です")).toBe("予約制です。");
-    expect(noteLine("お子さま連れでも来られます")).toBe("お子さま連れでも来られます。");
-    expect(noteLine("")).toBe("");
   });
   it("人数・期限は、あるものだけを1行にまとめる", () => {
     expect(limitLine(facts())).toBe("");

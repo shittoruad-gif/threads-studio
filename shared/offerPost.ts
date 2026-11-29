@@ -189,7 +189,7 @@ interface Parts {
   priceLine: string;
   /** 「ピラティス、45分で2,980円です。」（初めての方が対象なら「ピラティス、初めての方は45分で2,980円です。」） */
   menuPrice: string;
-  /** 人数・期限・女性の方が対象（型の文に入らなかったとき）・注意書き。無ければ空 */
+  /** 人数・期限。無ければ空 */
   extra: string[];
   reason: string; monitor: string;
   /** コメント／DM */
@@ -220,13 +220,6 @@ export const OFFER_TEMPLATES: readonly Template[] = [
     lines: (p) => [`${p.A}の${p.who}、${p.menu}に興味ありませんか？`, p.monitor, p.priceLine, ...p.extra, `質問だけでも大丈夫です。${p.via}待っています${p.e}`] },
 ];
 
-/** 注意書きを1文にする（「予約制」→「予約制です。」） */
-export function noteLine(note: string | null | undefined): string {
-  const n = String(note ?? "").trim();
-  if (!n) return "";
-  return /(です|ます|ません|ください|下さい)$/.test(n) ? `${n}。` : `${n}です。`;
-}
-
 /** 人数・期限を1行にまとめる（どれも無ければ空） */
 export function limitLine(f: OfferFacts): string {
   const tail = [f.seats ? `${f.seats}名さままで` : "", f.until ? untilText(f.until) : ""].filter(Boolean);
@@ -253,7 +246,8 @@ export function renderOffer(f: OfferFacts, i: number): string {
     who: f.audience === "women" ? "女性の方" : "方",
     priceLine: f.audience === "first" ? `初めての方は、${base}` : base,
     menuPrice: `${f.menu}、${f.audience === "first" ? "初めての方は" : ""}${base}`,
-    extra: [limitLine(f), noteLine(f.note)].filter(Boolean),
+    // ★注意書き（「予約制です」など）は文に入れない（2026-11-29 三上様「予約制ですと言う言葉は要らない」。参考の投稿にも無い）
+    extra: [limitLine(f)].filter(Boolean),
     reason: f.reason ? `${f.reason.replace(/のため$/, "")}のためです。` : "",
     monitor: f.kind === "monitor" && t.key !== "monitor" ? "モニターさんの募集です。" : "",
     via: f.apply === "dm" ? "DM" : "コメント",

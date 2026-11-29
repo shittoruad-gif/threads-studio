@@ -86,7 +86,6 @@ export default function OfferForm() {
   const [seats, setSeats] = useState('');
   const [until, setUntil] = useState('');
   const [reason, setReason] = useState('');
-  const [note, setNote] = useState('');
   const [wish, setWish] = useState('');
   const [emoji, setEmoji] = useState<'yes' | 'no'>('yes');
   const [apply, setApply] = useState<'comment' | 'dm'>('comment');
@@ -103,7 +102,7 @@ export default function OfferForm() {
     kind, menu: menu.trim(), minutes: Number(minutes || 0), priceYen: Number(price || 0),
     areas: areas.map((a) => a.trim()).filter(Boolean), audience, apply,
     seats: seats ? Number(seats) : null, until: until || null,
-    reason: reason.trim() || null, note: note.trim() || null, wish: wish.trim() || null, emoji: emoji === 'yes', confirmed,
+    reason: reason.trim() || null, wish: wish.trim() || null, emoji: emoji === 'yes', confirmed,
   });
 
   if (!token || info.data?.ok === false || info.isError) {
@@ -261,15 +260,11 @@ export default function OfferForm() {
           <Input value={reason} maxLength={50} onChange={(e) => setReason(e.target.value)} placeholder="例：オープンに向けた練習" />
         </Section>
 
-        <Section no={9} title="注意書きがあれば教えてください" note="無ければ空のままで大丈夫です。">
-          <Input value={note} maxLength={50} onChange={(e) => setNote(e.target.value)} placeholder="例：予約制です" />
-        </Section>
-
-        <Section no={10} title="気になった方には、どこで声をかけてもらいますか">
+        <Section no={9} title="気になった方には、どこで声をかけてもらいますか">
           <Choice name="apply" options={APPLIES} value={apply} onChange={setApply} />
         </Section>
 
-        <Section no={11} title="文の終わりに、絵文字を1つ付けますか">
+        <Section no={10} title="文の終わりに、絵文字を1つ付けますか">
           <Choice name="emoji" options={EMOJI_CHOICES} value={emoji} onChange={setEmoji} />
         </Section>
 
