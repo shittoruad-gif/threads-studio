@@ -466,8 +466,23 @@ async function startServer() {
         let event: any = {};
         try { event = JSON.parse(rawBody || '{}'); } catch { event = {}; }
 
-        // 実イベント構造の調査用に必ず生ログを残す（本番投入後ここで実構造を確認）
-        console.log('[Univapay Webhook] received:', JSON.stringify(event).slice(0, 2000));
+        // 受信の記録。お名前・電話番号などの個人情報（metadata）はログに出さない
+        // （2026-11-30 夜間整備：責任あるAIのルール「個人情報を渡しすぎない」）。
+        {
+          const d = event?.data ?? {};
+          console.log('[Univapay Webhook] received:', JSON.stringify({
+            event: event?.event,
+            id: d.id,
+            status: d.status,
+            amount: d.charged_amount ?? d.amount ?? d.requested_amount,
+            subscription_id: d.subscription_id,
+            charge_id: d.charge_id,
+            link_id: d.metadata?.['univapay-link-id'],
+            mode: d.mode,
+            reason: d.reason,
+            error: d.error ? String(d.error?.code ?? d.error?.message ?? 'error').slice(0, 100) : null,
+          }));
+        }
 
         // ── 冪等性チェック（重複イベント排除）──────────────────────
         // Univapayが同じ通知を再送しても二重処理しないよう、生ボディのハッシュを
