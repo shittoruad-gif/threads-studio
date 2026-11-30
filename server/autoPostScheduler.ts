@@ -3310,7 +3310,7 @@ export async function processAutoPostGeneration(opts: AutoPostRunOptions = {}): 
               try {
                 const mi = await import('./mediaItems');
                 const { MEDIA_POSTS } = await import('../shared/mediaPosts');
-                if ((await mi.mediaPostsToday(user.id)) < MEDIA_POSTS.perDay) mediaItem = await mi.pickMediaForUser(user.id);
+                if ((await mi.mediaPostsToday(user.id)) < MEDIA_POSTS.perDay) mediaItem = await mi.pickMediaForUser(user.id, account.id);
                 if (mediaItem) console.log(`[AutoPost] 写真・動画つきの回 account=${account.id} media=${mediaItem.id}（${mediaItem.kind}）`);
               } catch (e) { console.warn(`[AutoPost] 写真・動画の選択をとばしました: ${(e as Error)?.message}`); }
             }

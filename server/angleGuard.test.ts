@@ -102,4 +102,19 @@ describe("切り口ごとの要件（守られている投稿は通す）", () =
     expect(hint).toContain("定型");
     expect(hint).toContain("営業時間");
   });
+  it("試験の切り口：「治らない？」と聞かせて打ち消す会話・「〜は可能です」・「体を変えて」は効果の言い切り（2026-11-30 acc10 #7958・#7752・acc12 #7766）", () => {
+    const a = checkAngle("dialogue", "「猫背って治らないですよね？」\n「いえ、整えることは可能です。」\n「でも、私めちゃくちゃ硬いし…」\n「大丈夫です。倉敷市玉島でも、皆さん最初はそう言います」");
+    expect(a.ok).toBe(false);
+    expect(a.reason).toContain("効果・結果の言い切り");
+    const b = checkAngle("dialogue", "「猫背って、もう治らないですよね？」\n「いえ、そんなことないですよ」\n「でも、意識してもすぐ戻っちゃうんです」\n「そうですよね、体って正直だから」");
+    expect(b.ok).toBe(false);
+    expect(b.reason).toContain("効果・結果の言い切り");
+    const c = checkAngle("future_worry", "何年か後、家族旅行で座って待つのは避けたい未来です。\n金光町占見新田で、少しずつ体を変えていきましょう");
+    expect(c.ok).toBe(false);
+    expect(c.reason).toContain("効果・結果の言い切り");
+    const d = checkAngle("dialogue", "「先生、肩こりって整えることは可能ですか？」「まずは今の状態を見せてくださいね」");
+    expect(d.reason ?? "").toContain("効果・結果の言い切り");
+    // 打ち消しの無いふつうの会話は通る
+    expect(checkAngle("dialogue", "「今日は寒いですね」\n「ほんとに。手がかじかみます」\n「温かいお茶、いかがですか」").ok).toBe(true);
+  });
 });

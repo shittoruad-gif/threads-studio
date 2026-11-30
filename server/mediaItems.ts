@@ -9,7 +9,7 @@
 import crypto from "node:crypto";
 import { sql } from "drizzle-orm";
 import * as db from "./db";
-import { MEDIA_POSTS, DESCRIBE_PROMPT, pickMedia, mediaPostsEnabledFor, isProOrAbove } from "../shared/mediaPosts";
+import { MEDIA_POSTS, DESCRIBE_PROMPT, pickMedia, mediaPostsEnabledFor, isProOrAbove, mediaAllowedForAccount } from "../shared/mediaPosts";
 
 const base = () => (process.env.APP_BASE_URL || "https://threads-studio.com").replace(/\/$/, "");
 const rows = (r: any): any[] => (Array.isArray(r?.[0]) ? r[0] : r ?? []);
@@ -135,11 +135,13 @@ export async function intakeVideo(input: { email: string; videoUrl: string; titl
 }
 
 /** 今日この人の1本に付けるもの（無ければ null） */
-export async function pickMediaForUser(userId: number): Promise<{ id: number; kind: string; description: string | null } | null> {
+export async function pickMediaForUser(userId: number, accountId?: number | null): Promise<{ id: number; kind: string; description: string | null } | null> {
   if (!(await mediaAllowed(userId))) return null;
   const d: any = await db.getDb();
   const list = rows(await d.execute(sql`SELECT id, kind, description, usedCount, lastUsedAt, createdAt, enabled FROM mediaItems WHERE userId=${userId} AND enabled=1 ORDER BY id DESC LIMIT ${MEDIA_POSTS.maxItemsPerUser}`));
-  const m = pickMedia(list.map((x: any) => ({ ...x, enabled: Number(x.enabled), usedCount: Number(x.usedCount) })));
+  // ★アカウントごとに付けない写真を外す（shared/mediaPosts.ts ACCOUNT_MEDIA_EXCLUDE・2026-11-30 玉島に施術の写真）
+  const allowed = list.filter((x: any) => mediaAllowedForAccount(accountId, x.description));
+  const m = pickMedia(allowed.map((x: any) => ({ ...x, enabled: Number(x.enabled), usedCount: Number(x.usedCount) })));
   return m ? { id: Number(m.id), kind: String(m.kind), description: (m as any).description ?? null } : null;
 }
 

@@ -48,6 +48,28 @@ export function pickMedia<T extends MediaCandidate>(items: readonly T[], now: nu
   return [...ok].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "video" ? -1 : 1) || a.usedCount - b.usedCount || new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())[0]!;
 }
 
+/**
+ * アカウントごとに「付けない写真」（写真の説明で判定・2026-11-30 夜間整備）。
+ * ★Moveact 玉島（account 10）は、施術（美容鍼・整体）の写真を付けない。
+ *   写真は会員ごと（user 78）に預かっていて、玉島・金光の2アカウントで共有している。預かっている24枚はすべて金光の施術の写真
+ *   （顔の鍼・背中や首に手を当てる）で、1日1本の写真の回を玉島が先に取ると、玉島で美容鍼の投稿になっていた
+ *   （45日で7本。#7599・#7945 は朝の点検で取り消し）。三上様の方針は「玉島の発信はピラティスのみ・整体と美容鍼に触れない」（2026-08-04）。
+ *   玉島が付けない日は、その日の写真の回は金光に回る（1日1本の上限は会員ごとで変わらない）。
+ *   説明の無い写真は中身が分からないので、玉島には付けない。
+ */
+export const ACCOUNT_MEDIA_EXCLUDE: Readonly<Record<number, RegExp>> = {
+  10: /鍼|針|はり|刺さ|刺し|棒状|施術|マッサージ|手を当て|触れ|を支え|揉/,
+};
+
+/** このアカウントに付けてよい写真か */
+export function mediaAllowedForAccount(accountId: number | null | undefined, description: string | null | undefined): boolean {
+  const ex = accountId == null ? undefined : ACCOUNT_MEDIA_EXCLUDE[Number(accountId)];
+  if (!ex) return true;
+  const d = String(description ?? "").trim();
+  if (!d) return false;
+  return !ex.test(d);
+}
+
 /** 生成プロンプトの末尾に足す文 */
 export function mediaPostNote(kind: string, description: string | null | undefined): string {
   const what = kind === "video" ? "動画" : "写真";
