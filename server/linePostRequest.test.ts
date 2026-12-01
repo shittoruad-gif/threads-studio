@@ -76,3 +76,13 @@ describe("「配信お願いします」も依頼として読む（2026-11-02）
     expect(r?.body).toContain("———\n奇数月の第3水曜\n———");
   });
 });
+
+describe("読み手への呼びかけで始まる投稿文も、予約の案内に回す（2026-12-01 ご質問 #77）", () => {
+  it("「〜ご存じですか？」で始まる投稿文は、貼り付けた投稿文として予約の案内に乗る", async () => {
+    const { parsePostRequest } = await import("../shared/linePostRequest");
+    const t =
+      "🚗 交通事故によるケガ、接骨院でも施術を受けられることをご存じですか？\n病院に通いながら、接骨院で施術を受けることも可能です。\n" +
+      "「どこに相談したらいいの？」\nそんな時は、交通事故専門のどい接骨院へ😊";
+    expect(parsePostRequest(t)).toEqual({ body: t, asked: false });
+  });
+});

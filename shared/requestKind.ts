@@ -41,6 +41,13 @@ export function hasLeadingAsk(t: string): boolean {
   // ★「急なケガで、困る時ありますよね？」のような、読み手への共感の書き出しはお尋ねではない（投稿文の1行目）。
   //   アプリのことに触れていない「〜よね？」だけの行は外す（2026-11-13 ご質問 #75）。
   if (/よね[?？]$/.test(first) && !LEADING_ASK_WORD_RE.test(first) && !LEADING_APP_RE.test(first)) return false;
+  // ★「🚗 交通事故によるケガ、接骨院でも施術を受けられることをご存じですか？」も投稿文の1行目（読み手への呼びかけ）。
+  //   ここでお尋ね扱いになり、ご自身の投稿文に自動応答が「実績として登録できます」と返していた（2026-12-01 ご質問 #77）。
+  //   読み手に呼びかける形（ご存じですか・知っていますか・〜ませんか）か、絵文字で始まる行で、
+  //   アプリのことにも困りごとの言葉にも触れていないものは外す。
+  const readerAddress = /(ご存じですか|ご存知ですか|知っていますか|知ってますか|ませんか)[?？]$/.test(first);
+  const emojiLead = /^[\uD83C-\uDBFF][\uDC00-\uDFFF]|^[☀-➿]/.test(first);
+  if ((readerAddress || emojiLead) && !LEADING_ASK_WORD_RE.test(first) && !LEADING_APP_RE.test(first)) return false;
   return Array.from(first).length <= 40 && LEADING_ASK_RE.test(first);
 }
 
