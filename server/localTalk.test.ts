@@ -72,8 +72,10 @@ describe("地元の会話：ふだんの生成での割合", () => {
     expect(shareOf(1000, {}, {}, "personal")).toBe(0);
     expect(activeAngles(Date.now(), "personal").map((a) => a.id)).not.toContain(LOCAL_TALK_ANGLE_ID);
   });
-  it("お客様ごとに止める一覧（運営が足す）は、最初は空", () => {
-    expect(LOCAL_TALK.optOutUserIds).toEqual([]);
+  it("お客様ごとに止める一覧（運営が足す）：入っている方だけ止まる", () => {
+    // 12/1：地元の会話を2日続けて見送り「整骨院と関係の無い話題」と書かれた方を足した
+    expect(LOCAL_TALK.optOutUserIds).toEqual([17641]);
+    expect(localTalkOptedOut(17641)).toBe(true);
     expect(localTalkOptedOut(3500)).toBe(false);
     expect(localTalkOptedOut(null)).toBe(false);
   });
