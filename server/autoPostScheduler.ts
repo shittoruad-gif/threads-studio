@@ -3100,12 +3100,16 @@ export async function processAutoPostGeneration(opts: AutoPostRunOptions = {}): 
           }
           // ★時刻を決めていないアカウントも、その日すでに置かれている投稿（前の晩に上限で送られてきた分など）から離す（2026-11-28）。
           //   その日にまだ何も無ければ何もしない（今まで通り generateAutoPost の中で決める）。
+          // ★2026-12-02：本数が時間帯の数より多いとき（自社アカウントの1日8〜10本）も離す。
+          //   getNextPostingTime は時間帯を一巡すると同じ時間帯に重ねて置き、分だけ0〜29でばらすため、
+          //   acc12 で 10:28 に2本・13:01と13:02 など、0〜数分差の連投が毎日出ていた（安全運用ルール「25分以上あける」）。
+          const hoursLen = (acctHours && acctHours.length > 0 ? acctHours : POSTING_HOURS).length;
           if (!plannedTimes && !fixedHours && !opts.fillToday && regularCount > 0) {
             try {
               const { jstDateString } = await import('../shared/accountRamp');
               const dOff = opts.forTomorrow ? 1 : 0;
               const dayTimes = await db.getAccountSlotTimesOnDate(account.id, jstDateString(dOff));
-              if (dayTimes.length > 0) {
+              if (dayTimes.length > 0 || regularCount > hoursLen) {
                 const out: Date[] = [];
                 for (let k = 0; k < regularCount; k++) {
                   const base = opts.forTomorrow ? postingTimeOnDay(k, acctHours, 1) : getNextPostingTime(k, acctHours);

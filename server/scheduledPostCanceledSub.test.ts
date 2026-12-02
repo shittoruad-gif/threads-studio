@@ -29,6 +29,7 @@ vi.mock("./_core/notification", () => ({ notifyOwner: vi.fn(), sendEmail: vi.fn(
 let usable = false;
 let dunning = false;
 let source = "auto";
+let lastPublishedAt: Date | null = null;
 const updates: Array<{ id: number; patch: any }> = [];
 const account = {
   id: 23,
@@ -53,10 +54,11 @@ vi.mock("./db", () => ({
   hasServiceAccess: vi.fn(async () => usable),
   isInDunning: vi.fn(async () => dunning),
   isEndedCustomer: vi.fn(async () => true),
+  getAccountLastPublishedAt: vi.fn(async () => lastPublishedAt),
 }));
 
 describe("契約が終わった方の自動の投稿（2026-10-03）", () => {
-  beforeEach(() => { updates.length = 0; dunning = false; publish.mockReset(); publish.mockResolvedValue({ id: "x", permalink: "" }); });
+  beforeEach(() => { updates.length = 0; dunning = false; lastPublishedAt = null; publish.mockReset(); publish.mockResolvedValue({ id: "x", permalink: "" }); });
 
   it("お支払い確認中（決済失敗）の方の予約は取り消さない（2026-10-04 点検）", async () => {
     usable = false; dunning = true; source = "auto";
@@ -89,5 +91,21 @@ describe("契約が終わった方の自動の投稿（2026-10-03）", () => {
     await executePendingPosts();
     expect(updates.find((x) => x.patch.status === "canceled")).toBeUndefined();
   });
-});
 
+  it("同じアカウントで5分前に公開していれば、自動の投稿は25分あくまで後ろへずらす（2026-12-02）", async () => {
+    usable = true; source = "auto"; lastPublishedAt = new Date(Date.now() - 5 * 60_000);
+    const { executePendingPosts } = await import("./scheduledPostExecutor");
+    await executePendingPosts();
+    expect(publish).not.toHaveBeenCalled();
+    const u = updates.find((x) => x.id === 2417);
+    expect(u?.patch.status).toBeUndefined();
+    expect(Math.round((u!.patch.scheduledAt.getTime() - lastPublishedAt!.getTime()) / 60_000)).toBe(25);
+  });
+
+  it("ご本人が手で予約した投稿は、間隔に関係なくずらさない", async () => {
+    usable = true; source = "manual"; lastPublishedAt = new Date(Date.now() - 5 * 60_000);
+    const { executePendingPosts } = await import("./scheduledPostExecutor");
+    await executePendingPosts();
+    expect(updates.find((x) => x.id === 2417 && x.patch.scheduledAt)).toBeUndefined();
+  });
+});

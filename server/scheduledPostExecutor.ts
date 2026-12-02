@@ -118,8 +118,28 @@ export async function executePendingPosts() {
     let executed = 0;
     let failed = 0;
 
+    // ★同じアカウントの投稿どうしを25分あける（shared/publishTiming.ts deferForSpacing・2026-12-02）。
+    //   予定の早いものから公開し、この回で公開に進めたアカウントは覚えておく（同じ回の2本目をずらす）。
+    posts.sort((a, b) => new Date(a.scheduledAt as any).getTime() - new Date(b.scheduledAt as any).getTime());
+    const startedInThisRun = new Map<number, Date>();
+    const { deferForSpacing } = await import("../shared/publishTiming");
+
     for (const post of posts) {
       try {
+        // 自動の投稿だけをずらす（ご本人が手で出す投稿・固定投稿・返信は、押した時刻のまま）
+        if (post.source === 'auto' && post.angle !== 'pinned' && !post.replyToThreadsId && post.threadsAccountId) {
+          const acc = Number(post.threadsAccountId);
+          const inRun = startedInThisRun.get(acc) ?? null;
+          let last = inRun;
+          // 調べられなければ今まで通り公開する（この守りで公開を止めない）
+          if (!last) { try { last = await db.getAccountLastPublishedAt(acc); } catch { last = null; } }
+          const to = deferForSpacing(new Date(), last);
+          if (to) {
+            await db.updateScheduledPost(post.id, { scheduledAt: to });
+            console.log(`[Scheduled Post] 同じアカウントの直前の公開から25分あけるため後ろへ: post=${post.id} account=${acc} → ${new Date(to.getTime() + 9 * 3600_000).toISOString().slice(11, 16)}（JST）`);
+            continue;
+          }
+        }
         // ★2026-09-10 三上様指示「ユーザーがOKを出したら、そのまま投稿される形に」。
         //   以前は新規の最初の3本を運営が「送る」を押すまで公開しなかったが、押す人がいない日に
         //   承認済みの投稿が3本止まったため撤廃。adminReviewRequired は管理画面の「参考に読む」印としてだけ残す。
@@ -291,6 +311,14 @@ export async function executePendingPosts() {
         }
 
         let result: { id: string };
+        // ★ローカルQA（QA_SAFE_MODE=1）では本物のThreadsへ出さない（返信も含む・2026-12-02 夜間整備）。
+        //   ローカルのDBに本番から写した連携の鍵が残っており、検証で実行ジョブを直接呼んだら
+        //   自社の玉島アカウントへ試験の文が公開された。サーバーの定期ジョブは止めてあったが、直接の呼び出しは素通りだった。
+        if (process.env.QA_SAFE_MODE === '1') {
+          await db.updateScheduledPost(post.id, { status: 'pending' });
+          console.log(`[Scheduled Post] QA_SAFE_MODE のため公開しません: post=${post.id}`);
+          continue;
+        }
         if ((post as any).replyToThreadsId) {
           if (!canReply) {
             // 権限の無いアカウントで返信を試みるとAPIエラーになるだけなので、静かに取り下げる
@@ -363,6 +391,7 @@ export async function executePendingPosts() {
           let pollOpts: string[] | null = null;
           try { pollOpts = (post as any).pollOptions ? parsePollOptions(JSON.parse((post as any).pollOptions)) : null; } catch { pollOpts = null; }
           const spoilers = (post as any).angle === SPOILER_QUIZ_ANGLE_ID ? spoilerEntities(segments[0] ?? '') : null;
+          if (!post.replyToThreadsId) startedInThisRun.set(Number(post.threadsAccountId), new Date());
           result = await createAndPublishThread(
             {
               accessToken, threadsUserId: account.threadsUserId, topicTag, quotePostId: (post as any).quotePostId || undefined,

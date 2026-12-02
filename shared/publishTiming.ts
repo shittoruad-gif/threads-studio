@@ -45,3 +45,25 @@ export function lateApprovalTime(now: number, rand: () => number = Math.random):
   if (p.hour >= 7 && p.hour < 21) return { at: new Date(now), label: "まもなく" };
   return { at: nextMorningJst(now, rand), label: "明日の10時ごろに" };
 }
+
+/**
+ * ★公開の直前に、同じアカウントの投稿どうしを最低 PUBLISH_MIN_GAP_MINUTES あける（2026-12-02 夜間整備）。
+ *
+ * 安全運用ルール（docs/safe-operation-rules.md）「投稿どうしは25分以上あける」は、時刻を決める側
+ * （buildSameDaySlots・nudgeAwayFromOccupied）でしか守っていなかった。次の経路は間隔を見ずに時刻を置くため、
+ * 直近30日で同じアカウントの0〜数分差の連投が約100組あった。
+ *  - 自社アカウント（1日8〜10本）：時間帯の数より本数が多いと同じ時間帯に重ねて置く（12/2 acc12 10:28 に2本同時）
+ *  - 遅れて承認：LINE・メール・画面のどの承認も「すぐ」か「翌朝10時台」に寄せるだけ
+ *    （12/2 acc40 が夜にまとめて承認した2本が、どちらも 12/3 10:07 に入った）
+ * 公開の直前に1か所で見れば、どの経路から来た投稿でも守れる。
+ *
+ * 直前の公開から間隔が足りなければ、ずらした先の時刻を返す（足りていれば null＝そのまま公開）。
+ */
+export const PUBLISH_MIN_GAP_MINUTES = 25;
+
+export function deferForSpacing(now: Date, lastPublishedAt: Date | null | undefined, gapMinutes: number = PUBLISH_MIN_GAP_MINUTES): Date | null {
+  if (!lastPublishedAt) return null;
+  const next = lastPublishedAt.getTime() + gapMinutes * 60_000;
+  if (now.getTime() >= next) return null;
+  return new Date(next);
+}

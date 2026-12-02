@@ -1154,6 +1154,27 @@ export async function getPendingScheduledPosts(): Promise<ScheduledPost[]> {
 }
 
 /**
+ * そのアカウントで最後に公開した時刻（返信は除く）。公開直前の間隔の守り（shared/publishTiming.ts deferForSpacing）に使う。
+ */
+export async function getAccountLastPublishedAt(accountId: number): Promise<Date | null> {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select({ at: sql<Date | null>`MAX(${scheduledPosts.postedAt})` })
+    .from(scheduledPosts)
+    .where(and(
+      eq(scheduledPosts.threadsAccountId, accountId),
+      eq(scheduledPosts.status, 'posted'),
+      sql`${scheduledPosts.replyToThreadsId} IS NULL`,
+      sql`${scheduledPosts.postedAt} >= UTC_TIMESTAMP() - INTERVAL 1 HOUR`,
+    ));
+  const v = rows[0]?.at as unknown;
+  if (!v) return null;
+  const d = v instanceof Date ? v : new Date(String(v).replace(' ', 'T') + 'Z');
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/**
  * #3 アトミックに予約投稿を「処理中」に遷移させる（CAS）。
  *
  * 並列実行（cron 多重・複数インスタンス）時に同じ投稿が二重送信されないよう、
