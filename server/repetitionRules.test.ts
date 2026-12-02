@@ -22,6 +22,9 @@ describe('同じ投稿に見せないルール：台帳と数字がそろって�
     expect(doc).toContain(`直近${R.similar.window}本のうち、ほかの投稿と似ている度${R.similar.score}以上の投稿が${Math.round(R.similar.share * 100)}%以上`);
     expect(doc).toContain(`${R.similar.phraseLen}文字以上・直近の${Math.round(R.similar.phraseShare * 10)}割以上・最低${R.similar.phraseMin}本`);
     expect(doc).toContain(`直近${R.monitor.days}日で、ほかの投稿と似ている度${R.similar.score}以上の投稿が${Math.round(R.similar.share * 100)}%以上`);
+    // R7 同じ話（2026-12-02）
+    expect(doc).toContain(`直近${R.samePoint.days}日（最大${R.samePoint.maxPosts}本）`);
+    expect(doc).toContain(`比べる相手が${R.samePoint.minPosts}本未満なら見ない`);
     expect(doc).toContain(`今日使えるネタが${HARVEST.lowUsable}件以下`);
     expect(doc).toContain(`${HARVEST.sourceDays}日・${HARVEST.maxSources}本まで`);
     expect(doc).toContain(`1回${HARVEST.maxAdd}件まで・同じお店は${HARVEST.everyDays}日に1回`);

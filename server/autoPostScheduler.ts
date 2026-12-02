@@ -1640,6 +1640,13 @@ export async function generateAutoPost(
               return note;
             } catch { return ''; }
           })()
+          // ★R7 最近14日に書いた話の一覧（server/samePointReview.ts・2026-12-02）。先に避けさせて、同じ話での作り直しを減らす
+          + await (async () => {
+            try {
+              const { samePointAvoidNote } = await import('./samePointReview');
+              return samePointAvoidNote([...recentPosts, ...(await older14Posts())]);
+            } catch { return ''; }
+          })()
           // ★同じ枠の前の案（3案の2案目以降）。末尾に近いほど守られるので、話題の指定のあとに置く（2026-10-04）
           + (opts.siblingTexts?.length ? (await import('../shared/threeChoice')).choiceSiblingNote(opts.siblingTexts) : '')
           // ★ネタ帳の今日のネタ（2026-09-30）。話題を変える指示より後ろ＝より優先
@@ -2387,6 +2394,31 @@ export async function generateAutoPost(
           }
         }
       } catch (e) { console.warn(`[AutoPost] repetition の後処理をとばしました: ${(e as Error)?.message}`); }
+    }
+
+    // ★R7 同じ話の繰り返し（server/samePointReview.ts・2026-12-02 三上様「同じような内容ばかりとのクレームが何回も上がっているので、そろそろ改善して」）。
+    //   言い回しを変えた同じコツ・同じ質問・同じ案内・同じ型の問いかけは、上の文字の検査を通り抜けていた（比べる相手も直近10本だけだった）。
+    //   直近14日（最大30本）と比べ、同じ話なら作り直す。最後の作り直しで落ちた枠は保証パスで書き直し、保証パスの最後の1回だけは出す（枠を消さない）。
+    //   自然さの採点より前に置く（同じ話で落ちる案に採点の呼び出しを使わない）。判定できないとき（API障害）は止めない。
+    if (recentPosts.length > 0) {
+      try {
+        const { reviewSamePoint, samePointRetryHint } = await import('./samePointReview');
+        const sp = await reviewSamePoint(naturalMain, [...recentPosts, ...(await older14Posts())], {
+          businessType: project.businessType, storeName: (project as any).storeName,
+        });
+        // ★枠を消さない（⛔自動チェックで枠が消えるのは論外）：保証パスの最後の1回（SAFE_LAST_HINT の「★最後の1本。」）だけは、
+        //   同じ話でも承認カードとして出す（ログに残す）。保証パスは常に lastAttempt=true なので、回数は指示の印で見分ける。
+        //   12/2 の実測（8アカウント85本）で、判定が「同じ」と言った中に別の話の誤りが1〜2割あったため、最後の1回で枠を落とさない。
+        const finalGuarantee = guarantee && String(retryHint || '').includes('★最後の1本。');
+        if (sp?.same && finalGuarantee) {
+          console.warn(`[AutoPost] samePoint: 保証パスの最後の回のため、同じ話「${sp.point}」でも出す（承認カード） userId=${userId} account=${threadsAccountId}`);
+        } else if (sp?.same) {
+          console.warn(`[AutoPost] samePoint: 最近の投稿と同じ話「${sp.point}」→ ${lastAttempt ? '出さない（保証パスで書き直し）' : '作り直し'} userId=${userId} account=${threadsAccountId}`);
+          noteReject('samePoint', userId, threadsAccountId, postingTimeIndex, samePointRetryHint(sp),
+            { detail: `${sp.point} ← ${String(sp.matched || '').replace(/\s+/g, '').slice(0, 30)}` });
+          return false;
+        }
+      } catch (e) { console.warn(`[AutoPost] samePoint の判定をとばしました: ${(e as Error)?.message}`); }
     }
 
     // ★自然さの採点（server/naturalnessReview.ts）。正規表現で取れない不自然さの最終関門。
