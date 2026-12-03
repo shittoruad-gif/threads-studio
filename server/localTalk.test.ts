@@ -349,3 +349,24 @@ describe('付け足しの地名（自社の学習用アカウントで話題を�
     expect(usual).toContain('話の中身として自然なときだけ1回入れる');
   });
 });
+
+// 2026-12-03 三上様「残っている課題も全部直して」：地名＋季節のあいさつで始まる決まり文句
+describe('地名＋季節・天気のあいさつの書き出し', async () => {
+  const { findPlaceGreetingOpener, placeGreetingRetryHint, localTalkNote } = await import('../shared/localTalk');
+  it('「（地名）も冷え込んできましたね」の形を見つける', () => {
+    expect(findPlaceGreetingOpener('廿日市も本格的に寒くなってきましたね。\nそろそろコタツを出したくなります。', ['廿日市'])).toBe('廿日市も本格的に寒くなってきましたね。');
+    expect(findPlaceGreetingOpener('岐阜市も朝晩は冷え込みますね。\n皆さんは、コタツ派ですか？', ['岐阜'])).toContain('冷え込みますね');
+    expect(findPlaceGreetingOpener('川崎の街も、すっかり秋めいてきましたね。', ['横須賀', '川崎'])).toContain('秋めいて');
+    expect(findPlaceGreetingOpener('矢掛町も冬本番ですね。寒い日に食べたくなるもの、ありますか？', ['矢掛町'])).toBe('矢掛町も冬本番ですね。');
+  });
+  it('問いかけで始まる文・地名で始まらない文・季節の話でない文は対象外', () => {
+    expect(findPlaceGreetingOpener('金沢の冬支度、そろそろ始めましたか？', ['金沢'])).toBeNull();
+    expect(findPlaceGreetingOpener('朝晩冷え込んできましたね。\n岡山だと、もうこたつ出しましたか？', ['岡山'])).toBeNull();
+    expect(findPlaceGreetingOpener('岡山だと、カキオコ食べに行くならどこのお店が好きですか？', ['岡山'])).toBeNull();
+    expect(findPlaceGreetingOpener('行橋駅前のイルミネーション、今年もきれいですよね。', [])).toBeNull();
+    expect(placeGreetingRetryHint('廿日市も本格的に寒くなってきましたね。')).toContain('どの町でも言える');
+  });
+  it('生成の指示にも入っている（お客様のアカウントも）', () => {
+    expect(localTalkNote({ places: ['岐阜'], allowEmoji: true })).toContain('地名＋季節・天気のあいさつにしない');
+  });
+});

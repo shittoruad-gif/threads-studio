@@ -2228,6 +2228,17 @@ export async function generateAutoPost(
             return false;
           }
         }
+        // ★1文目が「（地名）も冷え込んできましたね」の形なら作り直す（全アカウント・2026-12-03・shared/localTalk.ts findPlaceGreetingOpener）。
+        //   最後の作り直しではそのまま進める（枠は減らさない）。
+        {
+          const { findPlaceGreetingOpener, placeGreetingRetryHint } = await import('../shared/localTalk');
+          const greet = findPlaceGreetingOpener(naturalMain, localTalkPlaces(project.area, approvedLocalTerms(project)));
+          if (greet && !lastAttempt) {
+            console.warn(`[AutoPost] placeGreeting: 地名＋季節のあいさつ「${greet}」→ 作り直し userId=${userId} projectId=${project.id}`);
+            noteReject('placeGreeting', userId, threadsAccountId, postingTimeIndex, placeGreetingRetryHint(greet), { detail: greet.slice(0, 60) });
+            return false;
+          }
+        }
         const vague = findVagueName(naturalMain);
         if (vague && !lastAttempt) {
           console.warn(`[AutoPost] vagueName: 名前を伏せた言い方「${vague}」→ 作り直し userId=${userId} projectId=${project.id}`);
@@ -2277,10 +2288,33 @@ export async function generateAutoPost(
       try { const { identityTokens } = await import('../shared/identityGuard'); idWords = identityTokens(project).filter((w) => Array.from(w).length >= 2); } catch { idWords = []; }
       // ★ご本人が手直しで書き足した言葉も外す（2026-10-08：教えた言い回しが使い回し扱いで作り直しになっていた）
       // ★ご本人が直した後の文に2本以上入っている言い回し（決まった挨拶・署名）も外す（2026-10-14 acc26「ハイサイ♪はいさい整骨院の比嘉です」）
-      const dup = findRepeatedPhraseExcept(naturalMain, recentPosts, {
-        stripWords: [...idWords, ...ownerAdded, ...(looksLikeRecruiting(project) && recruitingLocalFor(userId) ? RECRUIT_CALL_STRIP_WORDS : [])],
+      // ★店名が改行・絵文字入りで登録されていると（「（肩書き）\n（店名）💫@（地域）」）、1つの長い言葉になって外れず、
+      //   店名そのものが「同じ言い回し」として落ちていた（12/3 実測 acc42：7日で8回）。行・空白ごとにも分けて外す。
+      const storeNameParts = String((project as any).storeName || '').split(/[\n\r\s　、,／/|｜]+/).map((w) => w.trim()).filter((w) => Array.from(w).length >= 3);
+      const dupOpts = {
+        stripWords: [...idWords, ...storeNameParts, ...ownerAdded, ...(looksLikeRecruiting(project) && recruitingLocalFor(userId) ? RECRUIT_CALL_STRIP_WORDS : [])],
         ownerPairs: ownerEditPairs,
-      });
+      };
+      let dup = findRepeatedPhraseExcept(naturalMain, recentPosts, dupOpts);
+      // ★同じ言い回しが1文にあるだけなら、作り直さずにその1文だけ言い換える（shared/dupPhraseRepair.ts・2026-12-03 三上様「残っている課題も全部直して」）。
+      //   お客様の直近7日で「同じ言い回し」の作り直しが205回、うち82回が3回目でも落ちて保証パスに回っていた（締めの1文が多い）。
+      //   言い換えたあとも重なっていれば今までどおり作り直す（検査は緩めない）。アンケート・クイズは行の形が崩れるので触らない。
+      if (dup && !opts.feature) {
+        try {
+          const { findDupSentence, dupRepairPrompt, applyDupRepair } = await import('../shared/dupPhraseRepair');
+          const bad = findDupSentence(naturalMain, dup);
+          if (bad) {
+            const res = await invokeLLM({ purpose: 'post_dup_repair', messages: [{ role: 'user', content: dupRepairPrompt(bad, dup, naturalMain) }] });
+            const fixed = applyDupRepair(naturalMain, bad, (res.choices[0]?.message?.content ?? '').toString());
+            if (fixed && !findRepeatedPhraseExcept(fixed, recentPosts, dupOpts) && !findBannedTic(fixed)) {
+              console.log(`[AutoPost] 同じ言い回し「${dup}」→ その1文だけ言い換えた（作り直さない） userId=${userId} account=${threadsAccountId}`);
+              if (!isDryRun()) void db.recordPostReject({ userId, threadsAccountId, guard: 'duplicatePhraseRepaired', detail: dup.slice(0, 80) }).catch(() => undefined);
+              naturalMain = fixed;
+              dup = null;
+            }
+          }
+        } catch (e) { console.warn(`[AutoPost] 同じ言い回しの言い換えをとばしました: ${(e as Error)?.message}`); }
+      }
       // ★書き直した回数を残す（2026-09-18）。お客様に追記をお願いするとき、
       //   「なぜ必要か」を数えた事実で示すために使う（shared/materialDepth.ts）。
       if (dup && !isDryRun()) { try { await db.bumpDupReject(threadsAccountId); } catch { /* 記録できなくても続ける */ } }
