@@ -365,9 +365,11 @@ export function findPlaceGreetingOpener(text: string, places: readonly string[])
   if (!P) return null;
   const first = (String(text ?? '').trim().split(/(?<=[。！!？?\n])/)[0] ?? '').trim();
   if (!first || /[?？]|か[。]?$/.test(first)) return null;
-  if (!new RegExp(`^${P}`).test(first)) return null;
-  if (!/冷え|寒|涼し|暑|秋|冬|春|夏|季節|朝晩|すっかり|本格的|深ま|年末|景色/.test(first)) return null;
-  if (!/(ね|ました|ます|です|頃|季節)[。！!]?$/.test(first)) return null;
+  // 「（地名）も／でも／は／の街も」＋季節・天気の言い方だけ。「金沢の冬、雪が降ると車のフロントガラス凍りますよね。」のように
+  // 土地の具体的な場面を言っている文は対象外（12/3 見本集で止めすぎ3本）
+  if (!new RegExp(`^${P}(?:の街|の町)?(?:でも|も|は)[、 　]?`).test(first)) return null;
+  if (!/冷え|寒く|寒い|涼し|暑|秋め|秋が深|すっかり(?:秋|冬|春|夏)|冬景色|冬本番|本格的|朝晩/.test(first)) return null;
+  if (!/(ね|ました|ます|です)[。！!]?$/.test(first)) return null;
   return first;
 }
 export function placeGreetingRetryHint(found: string): string {

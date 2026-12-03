@@ -370,3 +370,13 @@ describe('地名＋季節・天気のあいさつの書き出し', async () => {
     expect(localTalkNote({ places: ['岐阜'], allowEmoji: true })).toContain('地名＋季節・天気のあいさつにしない');
   });
 });
+
+// 2026-12-03 見本集（scripts/ops/golden-eval.mts）で止めすぎだった形：土地の具体的な場面は対象外
+describe('地名＋季節のあいさつ：土地の具体的な場面は止めない', async () => {
+  const { findPlaceGreetingOpener } = await import('../shared/localTalk');
+  it('「金沢の冬、雪が降ると…」「岐阜の冬の朝、車の窓が凍る…」は対象外', () => {
+    expect(findPlaceGreetingOpener('金沢の冬、雪が降ると車のフロントガラス凍りますよね。\nあれ、いつもどうやって溶かしてますか？', ['金沢'])).toBeNull();
+    expect(findPlaceGreetingOpener('岐阜の冬の朝、車の窓が凍るのってあるあるですよね。', ['岐阜'])).toBeNull();
+    expect(findPlaceGreetingOpener('廿日市もすっかり冬景色ですね。', ['廿日市'])).toBe('廿日市もすっかり冬景色ですね。');
+  });
+});

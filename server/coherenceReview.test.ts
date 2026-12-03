@@ -61,6 +61,18 @@ describe('意味が通るかの検査：生成への組み込み', () => {
     expect(extra).toBeLessThan(guaranteePass);
     expect(src).toContain('別の話題で作り直し ${k}/2');
   });
+  it('見るだけで動かせる（GUARD_SHADOW=coherence,placeGreeting）', async () => {
+    expect(src).toContain("if (guardShadow('coherence')) {");
+    expect(src).toContain("guard: 'coherenceShadow'");
+    expect(src).toContain("if (greet && guardShadow('placeGreeting')) {");
+    const { guardShadow } = await import('./autoPostScheduler');
+    const before = process.env.GUARD_SHADOW;
+    process.env.GUARD_SHADOW = 'coherence, placeGreeting';
+    expect(guardShadow('coherence')).toBe(true);
+    expect(guardShadow('placeGreeting')).toBe(true);
+    expect(guardShadow('samePoint')).toBe(false);
+    if (before === undefined) delete process.env.GUARD_SHADOW; else process.env.GUARD_SHADOW = before;
+  });
   it('止める手段がある（COHERENCE_REVIEW_OFF=1）', () => {
     expect(readFileSync(new URL('./coherenceReview.ts', import.meta.url), 'utf8')).toContain('process.env.COHERENCE_REVIEW_OFF === "1"');
   });

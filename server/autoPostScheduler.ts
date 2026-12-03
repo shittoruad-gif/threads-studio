@@ -252,6 +252,14 @@ function isDryRun(): boolean {
  * @param detail  数えるための短い中身（省略時は hint を丸めて使う）
  * @param gaveUp  この作り直しで枠を捨てたか（＝お届けが1本減った）
  */
+/**
+ * 新しい検査を「見るだけ」で動かす（2026-12-03 三上様「その順で全部進めて」の7）。
+ * 本番の環境変数 GUARD_SHADOW=coherence,placeGreeting のように名前を並べると、その検査は止めずに
+ * 「止めていたら落ちた」を postRejectLog に <名前>Shadow で残すだけになる。数字を見てから効かせる・効かせたあと様子がおかしいときに戻す、の両方に使う。
+ */
+export function guardShadow(name: string): boolean {
+  return String(process.env.GUARD_SHADOW || '').split(',').map((x) => x.trim()).includes(name);
+}
 /** 同じ枠で最後に落ちた検査の名前（意味が通らない文で落ちた枠を、別の話題で作り直すために使う・2026-12-03） */
 const lastRejectGuard = new Map<string, string>();
 function noteReject(
@@ -2233,7 +2241,9 @@ export async function generateAutoPost(
         {
           const { findPlaceGreetingOpener, placeGreetingRetryHint } = await import('../shared/localTalk');
           const greet = findPlaceGreetingOpener(naturalMain, localTalkPlaces(project.area, approvedLocalTerms(project)));
-          if (greet && !lastAttempt) {
+          if (greet && guardShadow('placeGreeting')) {
+            if (!isDryRun()) void db.recordPostReject({ userId, threadsAccountId, guard: 'placeGreetingShadow', detail: greet.slice(0, 60) }).catch(() => undefined);
+          } else if (greet && !lastAttempt) {
             console.warn(`[AutoPost] placeGreeting: 地名＋季節のあいさつ「${greet}」→ 作り直し userId=${userId} projectId=${project.id}`);
             noteReject('placeGreeting', userId, threadsAccountId, postingTimeIndex, placeGreetingRetryHint(greet), { detail: greet.slice(0, 60) });
             return false;
@@ -2495,6 +2505,11 @@ export async function generateAutoPost(
         const co = await reviewCoherence(text, { businessType: project.businessType });
         coherenceCheckedText = text;
         if (co && !co.ok) {
+          if (guardShadow('coherence')) {
+            console.log(`[AutoPost] coherence（見るだけ・${where}）: 「${co.line}」（${co.problem}） userId=${userId} account=${threadsAccountId}`);
+            if (!isDryRun()) void db.recordPostReject({ userId, threadsAccountId, guard: 'coherenceShadow', detail: `${co.problem}：${co.line}`.slice(0, 200) }).catch(() => undefined);
+            return true;
+          }
           const finalGuaranteeTry = guarantee && String(retryHint || '').includes('★最後の1本。');
           if (finalGuaranteeTry) {
             console.warn(`[AutoPost] coherence（${where}）: 保証パスの最後の回のため、意味が通りにくい文「${co.line}」（${co.problem}）でも出す（承認カード） userId=${userId} account=${threadsAccountId}`);
