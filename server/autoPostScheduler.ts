@@ -2206,6 +2206,24 @@ export async function generateAutoPost(
           console.log(`[AutoPost] localTalk: 名前を伏せた自分の答えの一文を落とした userId=${userId}`);
           naturalMain = stripped;
         }
+        // ★土地と関係のない話に付け足した地名を外す（2026-12-03 三上様「玉島店が不自然すぎます」・shared/localTalk.ts stripTackedOnPlace）。
+        //   話題を「暮らしの小さな場面」に限っている回（自社の学習用アカウント・usedLocalOpeners.frequent あり）だけ。
+        //   外せない形で残っていれば作り直す。最後の作り直しではそのまま進める。
+        if (usedLocalOpeners?.frequent?.length) {
+          const { stripTackedOnPlace, remainingPlace, tackedOnPlaceRetryHint } = await import('../shared/localTalk');
+          const ltPlaces = localTalkPlaces(project.area, approvedLocalTerms(project));
+          const noPlace = stripTackedOnPlace(naturalMain, ltPlaces);
+          if (noPlace !== naturalMain) {
+            console.log(`[AutoPost] localTalk: 付け足しの地名を外した userId=${userId}`);
+            naturalMain = noPlace;
+          }
+          const left = remainingPlace(naturalMain, ltPlaces);
+          if (left && !lastAttempt) {
+            console.warn(`[AutoPost] tackedOnPlace: 土地と関係のない話に地名「${left}」→ 作り直し userId=${userId} projectId=${project.id}`);
+            noteReject('tackedOnPlace', userId, threadsAccountId, postingTimeIndex, tackedOnPlaceRetryHint(left), { detail: `付け足しの地名：${left}` });
+            return false;
+          }
+        }
         const vague = findVagueName(naturalMain);
         if (vague && !lastAttempt) {
           console.warn(`[AutoPost] vagueName: 名前を伏せた言い方「${vague}」→ 作り直し userId=${userId} projectId=${project.id}`);

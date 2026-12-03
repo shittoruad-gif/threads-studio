@@ -320,3 +320,32 @@ describe('地元の会話：名前を伏せた言い方（2026-11-22 夜間整�
     expect(vagueNameRetryHint('あの道')).toContain('あの道');
   });
 });
+
+// 2026-12-03 三上様「ムーブアクトも特に玉島店が不自然すぎます」：土地と関係のない話に付け足した地名
+describe('付け足しの地名（自社の学習用アカウントで話題を暮らしの場面に限った回）', async () => {
+  const { stripTackedOnPlace, remainingPlace, tackedOnPlaceRetryHint, localTalkNote } = await import('../shared/localTalk');
+  const pl = ['倉敷', '玉島中央', '玉島'];
+  it('「地名で、」「地名でも」「地名の人に聞きたいです。」を外す', () => {
+    expect(stripTackedOnPlace('倉敷市玉島で、\n\n子どもの頃、絆創膏のこと「カットバン」って呼んでました？', pl)).toBe('子どもの頃、絆創膏のこと「カットバン」って呼んでました？');
+    expect(stripTackedOnPlace('洗濯物を畳むとき、\nハンガーから外す順番って決まってますか？\n\n玉島の人に聞きたいです。', pl)).toBe('洗濯物を畳むとき、\nハンガーから外す順番って決まってますか？');
+    expect(stripTackedOnPlace('布団に入ってからスマホを見る時間、 倉敷市玉島でもやめられない人って多いですかね？', pl)).toBe('布団に入ってからスマホを見る時間、やめられない人って多いですかね？');
+  });
+  it('外すと文が崩れる形は外さず、残った地名を返す（作り直しへ）', () => {
+    const t = '玉島中央町でタオルを干すとき、物干し竿の端っこに詰めがちです。\n\nみなさんは端から並べる派ですか？';
+    expect(stripTackedOnPlace(t, pl)).toBe(t);
+    expect(remainingPlace(t, pl)).toBe('玉島中央町');
+    expect(tackedOnPlaceRetryHint('玉島中央町')).toContain('地名は1つも書かない');
+    expect(remainingPlace('朝起きて最初に飲むもの、お茶派ですか？', pl)).toBeNull();
+  });
+  it('外すと問いかけが無くなる・地名の登録が無いときは触らない', () => {
+    expect(stripTackedOnPlace('玉島で、何してます？', pl)).toBe('玉島で、何してます？');
+    expect(stripTackedOnPlace('倉敷で、気になります', [])).toBe('倉敷で、気になります');
+  });
+  it('話題を暮らしの場面に限った回は「地名を書かない」を渡し、ふだんの回は今までどおり', () => {
+    const fresh = localTalkNote({ places: pl, allowEmoji: false, usedOpeners: { recent: [], frequent: ['玉島中央町を歩く'] }, freshTopicPick: 0.4 });
+    expect(fresh).toContain('地名（「倉敷」「玉島中央」「玉島」）は1つも書かない');
+    expect(fresh).not.toContain('（地名）の人に聞きたいんですけど、（方言の言い方）');
+    const usual = localTalkNote({ places: pl, allowEmoji: false });
+    expect(usual).toContain('話の中身として自然なときだけ1回入れる');
+  });
+});

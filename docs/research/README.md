@@ -20,7 +20,7 @@ Threadsの実投稿を定期収集し、生成日本語の品質基準と業種�
 1. **自社生成の劣化監視（毎回必須・ブラウザ不要）**
    直近7日の自動投稿を取得して指標を測る:
    ```
-   ssh root@163.44.103.9 'PW=$(docker inspect n11p9np5jadgountc2pp9gmg --format "{{range .Config.Env}}{{println .}}{{end}}" | grep -m1 "^MYSQL_ROOT_PASSWORD=" | cut -d= -f2-); docker exec n11p9np5jadgountc2pp9gmg mysql -uroot -p"$PW" --default-character-set=utf8mb4 -N -e "SELECT CONCAT(REPLACE(postContent,CHAR(10),\"\\\\n\"),\"|||\") FROM threads_studio.scheduledPosts WHERE status=\"posted\" AND source=\"auto\" AND replyToThreadsId IS NULL AND postedAt>DATE_SUB(NOW(),INTERVAL 7 DAY);"'
+   ssh root@163.44.103.9 'C=n11p9np5jadgountc2pp9gmg; docker exec -e MYSQL_PWD="$(cat /root/.mysql-root-$C.pw)" $C mysql -uroot --default-character-set=utf8mb4 -N -e "SELECT CONCAT(REPLACE(postContent,CHAR(10),\"\\\\n\"),\"|||\") FROM threads_studio.scheduledPosts WHERE status=\"posted\" AND source=\"auto\" AND replyToThreadsId IS NULL AND postedAt>DATE_SUB(NOW(),INTERVAL 7 DAY);"'
    ```
    ★2026-12-03: コンテナの環境変数にある MYSQL_ROOT_PASSWORD では root に入れなくなっていた（Access denied）。
    同じ環境変数の **MYSQL_USER / MYSQL_PASSWORD（アプリ用ユーザー）** なら読める。上と STEP2 のコマンドは
@@ -175,6 +175,11 @@ Threadsの実投稿を定期収集し、生成日本語の品質基準と業種�
   ノウハウ56件（検索語「スレッズ リピーター」・いいね50以上のやり方ノウハウは情報商材の1本のみ）。Chrome の Threads はログイン状態。
   両業種とも利用者0件・1週分のため**業種インサイトの変更なし**。ノウハウは9回目の収集でも新規採用ゼロ。
   自社生成は決まり文句・族の生成起因の公開0本。コードの挙動は変更なし（記録のみ）。次のノウハウ収集は隔週ルールで 12/17。
+- `2026-12-03/` … ヨガ教室14本（検索語「ヨガ教室です」）・整骨院約18本（「整骨院 おすすめ」）、ノウハウ52本（検索語「スレッズ 新規客」・いいね50以上のノウハウは0本）。
+  Chrome の Threads はログイン状態。両業種とも既存エントリでカバーし**業種インサイトの変更なし**。ノウハウは9回目の収集でも新規採用ゼロ。
+  整骨院の「〜ていませんか？／〜ことはありませんか？」で始まる院の投稿6本は反応0〜1（禁止の向きを支える人間側の実例）。自社生成は生成起因のすり抜け0本。コードの変更なし。
+  ★接続の注意: DB の root パスワードはコンテナの環境変数ではなく VPS の `/root/.mysql-root-<コンテナ名>.pw` にある（環境変数の値は古く、Access denied になる）。値は表示しない。
+  次のノウハウ収集は隔週ルールで 12/17。
 
 ## ノウハウ収集の検索語について（2026-09-10の方針変更）
 
