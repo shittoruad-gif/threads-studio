@@ -30,7 +30,8 @@ const KIND_LABEL: Record<FabricationKind, string> = {
   history: '登録に無い経歴・体験',
 };
 
-const FACTS_LIMIT = 12000;
+/** 確認に渡す登録情報の上限（文字）。超える分は server/fabricationCheck.ts factsText が「いちばん長い項目」から縮める */
+export const FACTS_LIMIT = 12000;
 
 /** 区切りの印を本文から消す（データ側から区切りを閉じて指示を書く手口を防ぐ） */
 function neutralize(s: string): string {

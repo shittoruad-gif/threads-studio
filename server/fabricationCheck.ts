@@ -4,7 +4,7 @@
  */
 import { invokeLLM } from './_core/llm';
 import {
-  buildFabricationPrompt, parseFabricationResult, ruleBasedFabrications, mergeFabrications, FABRICATION_SCHEMA, type FabricationItem,
+  buildFabricationPrompt, parseFabricationResult, ruleBasedFabrications, mergeFabrications, FABRICATION_SCHEMA, FACTS_LIMIT, type FabricationItem,
 } from '../shared/fabricationCheck';
 
 /** 確認に使うモデル。失敗時は invokeLLM が既定のモデルでやり直す */
@@ -30,15 +30,35 @@ export async function checkFabrication(draft: string, facts: string): Promise<Fa
   }
 }
 
-/** 登録情報を1つの文字列にまとめる（ラベル付き・空は省く） */
-export function factsText(parts: Array<[string, unknown]>): string {
-  const lines: string[] = [];
+/**
+ * 登録情報を1つの文字列にまとめる（ラベル付き・空は省く）。
+ *
+ * ★上限（FACTS_LIMIT）を超えるときは、末尾を切らずに「いちばん長い項目」から縮める（2026-12-03）。
+ *   それまでは指示文の側で先頭から12,000字で切っていたため、はじめの設定の答えが長いお店
+ *   （こうざき接骨院様・約10,700字）では、最後に並ぶ「ネタ帳の話」が丸ごと落ち、
+ *   その日のネタ（読んだ方から届いた返信の話）まで「登録に無い出来事」として作り直しになっていた。
+ */
+export function factsText(parts: Array<[string, unknown]>, limit: number = FACTS_LIMIT): string {
+  const items: Array<{ label: string; text: string }> = [];
   for (const [label, v] of parts) {
     if (v == null) continue;
     const s = typeof v === 'string' ? v : JSON.stringify(v);
     const t = String(s).trim();
     if (!t || t === '[]' || t === '{}' || t === 'null') continue;
-    lines.push(`【${label}】\n${t}`);
+    items.push({ label, text: t });
   }
-  return lines.join('\n\n');
+  const join = () => items.map((x) => `【${x.label}】\n${x.text}`).join('\n\n');
+  // 長い項目から順に、次に長い項目の長さ（最低300字）まで縮める。短い項目（ネタ帳・実績など）は残る
+  for (let guard = 0; guard < 50; guard++) {
+    const over = join().length - limit;
+    if (over <= 0) break;
+    const sorted = [...items].sort((a, b) => b.text.length - a.text.length);
+    const longest = sorted[0];
+    if (!longest || longest.text.length <= 300) break;
+    const second = sorted[1]?.text.length ?? 0;
+    const need = longest.text.length - over;
+    const target = Math.max(300, second < longest.text.length ? Math.max(need, second) : need);
+    longest.text = longest.text.slice(0, target);
+  }
+  return join();
 }

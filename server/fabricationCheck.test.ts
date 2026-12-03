@@ -100,3 +100,35 @@ describe('書き手が最近したことの報告も作り話として挙げさ�
     expect(items?.[0]?.kind).toBe('history');
   });
 });
+
+describe('登録情報が上限を超えても、その日のネタ帳を落とさない（2026-12-03 acc19 こうざき接骨院様）', () => {
+  it('はじめの設定の答えが長いとき、末尾のネタ帳ではなく長い項目を縮める', async () => {
+    const { factsText } = await import('./fabricationCheck');
+    const { FACTS_LIMIT } = await import('../shared/fabricationCheck');
+    const ledger = '投稿「仙台育英高校の柔道部・ラグビー部でトレーナーをしていました。…」に、読んだ方から「おぉ〜同じ香取郡 オイラは多古町です」と返信をいただいた。';
+    const facts = factsText([
+      ['本人が書いた文体のお手本', 'あ'.repeat(241)],
+      ['実績', '業界歴25年以上\n開業から12年以上'],
+      ['実際のお客様の話', 'い'.repeat(630)],
+      ['はじめの設定の答え', { answers: 'う'.repeat(12000) }],
+      ['ネタ帳の話', ledger],
+    ]);
+    expect(facts.length).toBeLessThanOrEqual(FACTS_LIMIT);
+    expect(facts).toContain(ledger);
+    expect(facts).toContain('開業から12年以上');
+    expect(facts).toContain('い'.repeat(630));
+    // 指示文に入れても切れない
+    expect(buildFabricationPrompt('多古町の方から返信をいただきました。', facts)).toContain('オイラは多古町です');
+  });
+  it('上限に収まっていれば何も縮めない', async () => {
+    const { factsText } = await import('./fabricationCheck');
+    const facts = factsText([['実績', '業界歴25年以上'], ['空', ''], ['ネタ帳の話', null], ['強み', 'え'.repeat(5000)]]);
+    expect(facts).toBe(`【実績】\n業界歴25年以上\n\n【強み】\n${'え'.repeat(5000)}`);
+  });
+  it('同じ長さの長い項目が並んでも上限に収める', async () => {
+    const { factsText } = await import('./fabricationCheck');
+    const facts = factsText([['a', 'あ'.repeat(9000)], ['b', 'い'.repeat(9000)], ['ネタ帳の話', '今日のネタ']], 12000);
+    expect(facts.length).toBeLessThanOrEqual(12000);
+    expect(facts).toContain('今日のネタ');
+  });
+});
