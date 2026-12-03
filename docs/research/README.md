@@ -22,6 +22,9 @@ Threadsの実投稿を定期収集し、生成日本語の品質基準と業種�
    ```
    ssh root@163.44.103.9 'PW=$(docker inspect n11p9np5jadgountc2pp9gmg --format "{{range .Config.Env}}{{println .}}{{end}}" | grep -m1 "^MYSQL_ROOT_PASSWORD=" | cut -d= -f2-); docker exec n11p9np5jadgountc2pp9gmg mysql -uroot -p"$PW" --default-character-set=utf8mb4 -N -e "SELECT CONCAT(REPLACE(postContent,CHAR(10),\"\\\\n\"),\"|||\") FROM threads_studio.scheduledPosts WHERE status=\"posted\" AND source=\"auto\" AND replyToThreadsId IS NULL AND postedAt>DATE_SUB(NOW(),INTERVAL 7 DAY);"'
    ```
+   ★2026-12-03: コンテナの環境変数にある MYSQL_ROOT_PASSWORD では root に入れなくなっていた（Access denied）。
+   同じ環境変数の **MYSQL_USER / MYSQL_PASSWORD（アプリ用ユーザー）** なら読める。上と STEP2 のコマンドは
+   `-uroot -p"$PW"` を `-u"$U" -p"$P"`（U=MYSQL_USER・P=MYSQL_PASSWORD を同じ grep で取る）に置き換えて使う。
    `|||` 区切りを `---` 区切りに変換して analyze.mjs にかけ、
    前週の値・人間の基準値（jpQualityGuard.ts冒頭）と比べる。
    「んです/本」が0.3を超える・「いませんか」「ですよね」が1本でも出る、は劣化。
@@ -167,6 +170,11 @@ Threadsの実投稿を定期収集し、生成日本語の品質基準と業種�
 - `2026-11-26/` … 保険81件（検索語「保険代理店です」）・キッチンカー68件（「キッチンカーです」・約3分の1は調理家電で除外）。
   ノウハウ収集は隔週ルールにより休み（次回 12/3）。Chrome の Threads はログイン状態。両業種とも利用者0件・1週分のため**業種インサイトの変更なし**。
   自社生成は生成起因のすり抜け1本（1か所だけ変えた投稿が検査を通っていなかった→直した・commit 7037076）。「〜ことはありませんか？」の族は生成起因15本で過去最多（提案のまま）。
+
+- `2026-12-03/` … 旅館39本（検索語「旅館です」・宿8・客12・宿向けWeb営業6ほか）・雑貨屋約42本（「雑貨屋です」・約9割が同じ1店の毎日の営業告知）、
+  ノウハウ56件（検索語「スレッズ リピーター」・いいね50以上のやり方ノウハウは情報商材の1本のみ）。Chrome の Threads はログイン状態。
+  両業種とも利用者0件・1週分のため**業種インサイトの変更なし**。ノウハウは9回目の収集でも新規採用ゼロ。
+  自社生成は決まり文句・族の生成起因の公開0本。コードの挙動は変更なし（記録のみ）。次のノウハウ収集は隔週ルールで 12/17。
 
 ## ノウハウ収集の検索語について（2026-09-10の方針変更）
 
