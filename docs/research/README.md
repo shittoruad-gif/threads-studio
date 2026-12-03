@@ -20,7 +20,7 @@ Threadsの実投稿を定期収集し、生成日本語の品質基準と業種�
 1. **自社生成の劣化監視（毎回必須・ブラウザ不要）**
    直近7日の自動投稿を取得して指標を測る:
    ```
-   ssh root@163.44.103.9 'PW=$(docker inspect n11p9np5jadgountc2pp9gmg --format "{{range .Config.Env}}{{println .}}{{end}}" | grep -m1 "^MYSQL_ROOT_PASSWORD=" | cut -d= -f2-); docker exec n11p9np5jadgountc2pp9gmg mysql -uroot -p"$PW" --default-character-set=utf8mb4 -N -e "SELECT CONCAT(REPLACE(postContent,CHAR(10),\"\\\\n\"),\"|||\") FROM threads_studio.scheduledPosts WHERE status=\"posted\" AND source=\"auto\" AND replyToThreadsId IS NULL AND postedAt>DATE_SUB(NOW(),INTERVAL 7 DAY);"'
+   ssh root@163.44.103.9 'C=n11p9np5jadgountc2pp9gmg; docker exec -e MYSQL_PWD="$(cat /root/.mysql-root-$C.pw)" $C mysql -uroot --default-character-set=utf8mb4 -N -e "SELECT CONCAT(REPLACE(postContent,CHAR(10),\"\\\\n\"),\"|||\") FROM threads_studio.scheduledPosts WHERE status=\"posted\" AND source=\"auto\" AND replyToThreadsId IS NULL AND postedAt>DATE_SUB(NOW(),INTERVAL 7 DAY);"'
    ```
    `|||` 区切りを `---` 区切りに変換して analyze.mjs にかけ、
    前週の値・人間の基準値（jpQualityGuard.ts冒頭）と比べる。
@@ -167,6 +167,12 @@ Threadsの実投稿を定期収集し、生成日本語の品質基準と業種�
 - `2026-11-26/` … 保険81件（検索語「保険代理店です」）・キッチンカー68件（「キッチンカーです」・約3分の1は調理家電で除外）。
   ノウハウ収集は隔週ルールにより休み（次回 12/3）。Chrome の Threads はログイン状態。両業種とも利用者0件・1週分のため**業種インサイトの変更なし**。
   自社生成は生成起因のすり抜け1本（1か所だけ変えた投稿が検査を通っていなかった→直した・commit 7037076）。「〜ことはありませんか？」の族は生成起因15本で過去最多（提案のまま）。
+
+- `2026-12-03/` … ヨガ教室14本（検索語「ヨガ教室です」）・整骨院約18本（「整骨院 おすすめ」）、ノウハウ52本（検索語「スレッズ 新規客」・いいね50以上のノウハウは0本）。
+  Chrome の Threads はログイン状態。両業種とも既存エントリでカバーし**業種インサイトの変更なし**。ノウハウは9回目の収集でも新規採用ゼロ。
+  整骨院の「〜ていませんか？／〜ことはありませんか？」で始まる院の投稿6本は反応0〜1（禁止の向きを支える人間側の実例）。自社生成は生成起因のすり抜け0本。コードの変更なし。
+  ★接続の注意: DB の root パスワードはコンテナの環境変数ではなく VPS の `/root/.mysql-root-<コンテナ名>.pw` にある（環境変数の値は古く、Access denied になる）。値は表示しない。
+  次のノウハウ収集は隔週ルールで 12/17。
 
 ## ノウハウ収集の検索語について（2026-09-10の方針変更）
 
