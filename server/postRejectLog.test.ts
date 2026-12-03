@@ -39,7 +39,7 @@ describe("作り直しの理由はDBに残す", () => {
 
     const helper = src.slice(src.indexOf("function noteReject("));
     expect(helper.slice(0, 600)).toContain("lastRejectReason.set(");
-    expect(helper.slice(0, 600)).toContain("recordPostReject");
+    expect(helper.slice(0, 700)).toContain("recordPostReject"); // 2026-12-03：落ちた検査の名前を覚える1行が入ったぶん広げた
   });
 
   it("すべての検査が noteReject で記録される", () => {

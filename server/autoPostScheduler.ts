@@ -220,6 +220,7 @@ export function lastRejectHintFor(userId: number, accountId: number, slot: numbe
 const rejectedLinesBySlot = new Map<string, string[]>();
 function clearReject(rk: string): void {
   lastRejectReason.delete(rk);
+  lastRejectGuard.delete(rk);
   rejectedLinesBySlot.delete(rk);
 }
 
@@ -251,6 +252,8 @@ function isDryRun(): boolean {
  * @param detail  数えるための短い中身（省略時は hint を丸めて使う）
  * @param gaveUp  この作り直しで枠を捨てたか（＝お届けが1本減った）
  */
+/** 同じ枠で最後に落ちた検査の名前（意味が通らない文で落ちた枠を、別の話題で作り直すために使う・2026-12-03） */
+const lastRejectGuard = new Map<string, string>();
 function noteReject(
   guard: string,
   userId: number,
@@ -263,6 +266,7 @@ function noteReject(
   const earlier = rejectedLinesBySlot.get(rk) ?? [];
   lastRejectReason.set(rk, [hint, earlierRejectedNote(earlier, opts.rejectedLines ?? [])].filter(Boolean).join('\n'));
   if (opts.rejectedLines?.length) rejectedLinesBySlot.set(rk, [...earlier, ...opts.rejectedLines].slice(-8));
+  lastRejectGuard.set(rk, guard);
   if (isDryRun()) return;
   void db
     .recordPostReject({ userId, threadsAccountId: accountId, guard, detail: opts.detail ?? hint, gaveUp: opts.gaveUp })
@@ -2439,6 +2443,40 @@ export async function generateAutoPost(
       } catch (e) { console.warn(`[AutoPost] samePoint の判定をとばしました: ${(e as Error)?.message}`); }
     }
 
+    // ★日本語として意味が通るか（server/coherenceReview.ts・2026-12-03 三上様「全体的に日本語が不自然すぎる」
+    //   「二度と同じミスは、繰り返さないように全て確認して」）。指す先の無い「そう」「あの」・つながらない問いかけ・
+    //   「（地名）の施術」・土地と関係のない話への地名の付け足しを1文ずつ見る。
+    //   3回目（最後の作り直し）でも通さない＝呼び出し側が別の話題であと2回作り直す。
+    //   ⛔枠は消さない：保証パスの最後の1回（「★最後の1本。」）だけは承認カードとして出し、記録に残す（毎朝の点検で読む）。
+    //   判定できないとき（API障害）は止めない。
+    //   ★保存の直前にももう一度見る：最後の作り直しでは、作り話・繰り返しの文を1文だけ外す処理がこのあとに入り、
+    //   外したあとに「帰る前は、いまだにやってしまう。」のような宙に浮いた文が残っていた（12/3 試し生成で確認）。
+    let coherenceCheckedText = '';
+    const coherenceGate = async (text: string, where: string): Promise<boolean> => {
+      // 句読点・空白・絵文字の整えだけの違いは同じ文として、もう一度は見ない（AIの呼び出しを増やさない）
+      const sameText = (x: string) => x.replace(/[\s　、。，．,.!！?？…・「」『』（）()\u2600-\u27BF\uFE0F\u200D]|[\uD83C-\uD83E][\uDC00-\uDFFF]/g, '');
+      if (sameText(text) === sameText(coherenceCheckedText)) return true;
+      try {
+        const { reviewCoherence, coherenceRetryHint } = await import('./coherenceReview');
+        const co = await reviewCoherence(text, { businessType: project.businessType });
+        coherenceCheckedText = text;
+        if (co && !co.ok) {
+          const finalGuaranteeTry = guarantee && String(retryHint || '').includes('★最後の1本。');
+          if (finalGuaranteeTry) {
+            console.warn(`[AutoPost] coherence（${where}）: 保証パスの最後の回のため、意味が通りにくい文「${co.line}」（${co.problem}）でも出す（承認カード） userId=${userId} account=${threadsAccountId}`);
+            if (!isDryRun()) void db.recordPostReject({ userId, threadsAccountId, guard: 'coherenceShipped', detail: `${co.problem}：${co.line}`.slice(0, 200) }).catch(() => undefined);
+            return true;
+          }
+          console.warn(`[AutoPost] coherence（${where}）: 意味が通らない文「${co.line}」（${co.problem}）→ 作り直し userId=${userId} account=${threadsAccountId}`);
+          noteReject('coherence', userId, threadsAccountId, postingTimeIndex, coherenceRetryHint(co),
+            { detail: `${co.problem}：${co.line}`.slice(0, 200), rejectedLines: [co.line] });
+          return false;
+        }
+      } catch (e) { console.warn(`[AutoPost] coherence skipped: ${(e as Error)?.message}`); }
+      return true;
+    };
+    if (!(await coherenceGate(naturalMain, '採点の前'))) return false;
+
     // ★自然さの採点（server/naturalnessReview.ts）。正規表現で取れない不自然さの最終関門。
     //   基準未満は公開せず作り直す。採点できないとき（API障害）は止めない。
     //   ただし保証パスは採点できないまま出さない（2026-09-29：保証パスの文は作り直しで落ちた後の1本なので、無検査で届けない）。
@@ -2690,6 +2728,9 @@ export async function generateAutoPost(
       );
       return false;
     }
+
+    // ★意味が通るか：ここまでの直しで文が変わっていれば、保存の直前にもう一度見る（上の coherenceGate）
+    if (!(await coherenceGate(mainText, '保存の直前'))) return false;
 
     if (opts.collect) {
       opts.collect({ content: fullContent, angleId: angle?.id ?? null });
@@ -3392,6 +3433,23 @@ export async function processAutoPostGeneration(opts: AutoPostRunOptions = {}): 
                 learningTrial ? { learningTrial } : hitPatternId ? { hitPatternId } : feature ? { feature } : mediaItem ? { mediaItem } : {},
               );
               if (!success && attempt < 3) console.log(`[AutoPost] user=${user.id} account=${account.id} slot=${i} 作り直し ${attempt + 1}回目${hint ? '（前回の理由を渡す）' : ''}`);
+            }
+
+            // ★意味が通らない文で3回目が落ちた枠は、別の話題であと2回作り直す（2026-12-03 三上様「1で進めて」）。
+            //   以前は3回目を「最後なので通す」としており、検査で見つけたおかしい文がそのまま出ていた。本数は減らさない。
+            if (!success && !learningTrial && lastRejectGuard.get(rk) === 'coherence') {
+              const OTHER_TOPIC_HINT = '- ここまでの話題・書き出しをやめ、まったく別の話題で、短い文だけで書く。1文ごとに意味が通るかを確かめる。';
+              for (let k = 1; k <= 2 && !success; k++) {
+                if (await slotAlreadySaved()) { success = true; break; }
+                console.log(`[AutoPost] 意味が通らない文のため、別の話題で作り直し ${k}/2 account=${account.id} slot=${i}`);
+                success = await generateAutoPost(
+                  user.id, project, typeIdx + k, purposeIdx + k, account.id, i,
+                  eff.autoPostRequireApproval, acctHours, eff.postLength,
+                  learningAt ?? slotTimeFor(i),
+                  [lastRejectReason.get(rk) ?? '', OTHER_TOPIC_HINT].filter(Boolean).join('\n'),
+                  true, false,
+                );
+              }
             }
 
             // ★契約本数の保証（2026-09-18 三上様指示「プロプランであれば必ず3投稿できるように」）。
