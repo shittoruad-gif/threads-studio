@@ -53,6 +53,17 @@ export const POST_LENGTHS: Record<PostLength, PostLengthConfig> = {
   },
 };
 
+/**
+ * 「短め」の中でも、60字前後に寄せる指示（2026-12-04 三上様「ノーハウをもとに…それ通りに進めて」「全部進めて」）。
+ * 自社の実測（8/1〜12/1・8,435本・アカウントの月の中央値との比）：〜40字 1.84倍・41〜60字 1.25倍・61〜80字 1.05倍・
+ * 81〜100字 0.90倍・101〜150字 0.67倍。行数も 1行 1.69倍・2行 1.32倍・4行 0.87倍・5行以上 0.62倍。
+ * それまでの自動投稿は半分が61〜100字だった。設定画面の「短め（50〜100字）」の範囲の中で、短い側に寄せる。
+ * お手本の平均字数に合わせている方・「長め」を選んだ方には付けない（server/autoPostScheduler.ts）。
+ */
+export const SHORT_TARGET_NOTE =
+  '\n- ★実測で、60字までの投稿は81〜100字の投稿の約1.4倍見られている。今回は50〜60字前後・2〜3行で言い切る（長くても80字）。'
+  + '伝えることは1つだけにし、説明・理由・締めのあいさつを足して長くしない。';
+
 /** 設定値を安全に解決する（未設定・不正値は既定へ）。'alternate' は resolveWithAlternation で解く */
 export function resolvePostLength(v: string | null | undefined): PostLength {
   return v === 'long' ? 'long' : DEFAULT_POST_LENGTH;

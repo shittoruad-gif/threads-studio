@@ -12,6 +12,13 @@
  *   求人のアカウント・自社の手動の回復期間（玉島〜12/07）・プロフィールにリンクが無いと分かっているアカウント。
  */
 export const PROFILE_CTA = {
+  /**
+   * ★2026-12-04 三上様「全部進めて」で止めた。11/27〜12/1 に付けた14本（10アカウント）は普段の0.17倍。
+   * 同じアカウントの付けていない投稿と比べても 10 対 61（acc12）・3 対 11（acc35）。本数は少ないが、向きがはっきり悪い。
+   * 集客の入口は、プロフィール文・リンク・固定投稿と、5本に1本の来店の案内の側で作る（運用マニュアル 2章）。
+   * 戻すときは true にする（12/10 の報告で、付けた14本の友だち追加・予約を確かめてから決める）。
+   */
+  enabled: false as boolean,
   /** 直近 every-1 本に案内の一文が無ければ、この1本に付ける＝およそ every 本に1本 */
   every: 10,
   /**
@@ -30,6 +37,7 @@ export function hasProfileCta(text: string | null | undefined): boolean {
 
 /** この1本に案内の一文を付けるか（条件の判断だけ。文そのものは buildCtaText） */
 export function wantsProfileCta(accountId: number, recentTexts: readonly string[]): boolean {
+  if (!PROFILE_CTA.enabled) return false;
   if (PROFILE_CTA.noProfileLink.includes(Number(accountId))) return false;
   return !recentTexts.slice(0, PROFILE_CTA.every - 1).some(hasProfileCta);
 }

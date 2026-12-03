@@ -77,3 +77,15 @@ describe("A/Bテストの交互割り当て", () => {
     expect(jstDayNumber(jstMidnight - 1)).toBe(jstDayNumber(jstMidnight) - 1);
   });
 });
+
+// 2026-12-04 三上様「全部進めて」：短めの中でも60字前後に寄せる（実測 〜60字が81〜100字の約1.4倍）
+describe("短めを60字前後に寄せる指示", () => {
+  it("指示の中身と、付ける条件（短め・長さの試し以外。お手本に合わせる方・長めには付けない）", async () => {
+    const { SHORT_TARGET_NOTE } = await import("../shared/postLength");
+    expect(SHORT_TARGET_NOTE).toContain("50〜60字前後");
+    expect(SHORT_TARGET_NOTE).toContain("長くても80字");
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("./autoPostScheduler.ts", import.meta.url), "utf8");
+    expect(src).toContain("${effectiveLength === 'short' && !(trialKey ?? '').startsWith('len_') ? SHORT_TARGET_NOTE : ''}");
+  });
+});

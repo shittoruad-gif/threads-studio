@@ -12,7 +12,7 @@ import * as db from "./db";
 import { getPlan } from "../shared/plans";
 import { OCCUPIED_GAP_MINUTES, parseFixedPostHours, planFixedDaySlots, fixedSlotTimes, slotTimeForIndex, nudgeAwayFromOccupied } from "../shared/fixedPostHours";
 import { buildCtaText } from "../shared/autoPostCta";
-import { charBudgetFor, resolveWithAlternation, POST_LENGTHS, trimToBudget } from "../shared/postLength";
+import { charBudgetFor, resolveWithAlternation, POST_LENGTHS, trimToBudget, SHORT_TARGET_NOTE } from "../shared/postLength";
 import { applyTicSentenceRepair, checkNaturalized, endsWithQuestion, findAgreementQuestion, findBannedTic, findRepeatedHookNumber, hasTicOrAgreement, findRepeatedPhraseExcept, repeatCoversBody, findTicSentence, polishPunctuation } from "../shared/jpQualityGuard";
 import { generateThreadsPrompt } from "../shared/threadsPrompts";
 import { SEASONAL_TOPICS } from "../shared/seasonalTopics";
@@ -920,7 +920,7 @@ export async function generateAutoPost(
     ? `\n\n【今回の長さ（厳守）】\n- 本文は20〜60字（長くても80字）。1〜3行。地元の会話の回なので、説明を足して長くしない。`
     : lengthRange
     ? `\n\n【今回の長さ（厳守）】\n- 本文は${lengthRange.lo}〜${lengthRange.hi}字（この方の文体のお手本の平均${lengthRange.avg}字に合わせる）。1文は短く、言い切って終わる。字数を埋めるための水増し（同じ内容の言い換え・一般論の付け足し）は禁止。`
-    : `\n\n【今回の長さ（厳守）】\n- ${POST_LENGTHS[effectiveLength].guide}`;
+    : `\n\n【今回の長さ（厳守）】\n- ${POST_LENGTHS[effectiveLength].guide}${effectiveLength === 'short' && !(trialKey ?? '').startsWith('len_') ? SHORT_TARGET_NOTE : ''}`;
   // ★反応が取れていないアカウントの回（短め・来てもらうための言葉なし・地域名・本人の目線。shared/reactionBoost.ts）
   const lowReactionText = lowReaction && !localTalkTurn
     ? await (async () => {
