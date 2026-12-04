@@ -15,6 +15,7 @@
 import { sql } from "drizzle-orm";
 import * as db from "./db";
 import { detectNextAction, getSetupSteps } from "./nextAction";
+import { connectGuideImages } from "./connectGuide";
 import {
   OPS_IGNORE_USER_IDS, FOLLOWUP_AUTO_SKIP_USER_IDS, REPROPOSE_DAYS, TODO_GRACE_DAYS, SILENT_DAYS, AUTO_SEND_MAX_PER_STEP, autoSendDecision, autoSendMax, adminCard, decideStall, draftMessage, needsInternalFixOnly, internalNote,
   type SilentCause,
@@ -173,10 +174,13 @@ async function deliverToCustomer(userId: number, reason: string, text: string): 
   const targets = await db.getLineUserIdsForUser(userId).catch(() => [] as string[]);
   if (targets.length === 0) return { ok: 0, why: "公式LINEがつながっていない" };
   let buttons: { label: string; data: string }[];
+  // ★Threadsが1件もつながっていない方には、連携の手順書（画像2枚）を文の前に付ける（2026-12-04 三上様）
+  let guide: unknown[] = [];
   if (reason === "setup" || reason === "todo") {
     const action = await detectNextAction(userId).catch(() => null);
     if (!action) return { ok: 0, why: "すでに次の工程に進まれている" };
     buttons = (action.buttons ?? []).slice(0, 3);
+    if (action.key === "no_account") guide = connectGuideImages();
   } else {
     buttons = [
       { label: "今日の投稿", data: "m=posts" },
@@ -187,7 +191,7 @@ async function deliverToCustomer(userId: number, reason: string, text: string): 
   const { pushMessages } = await import("./lineNotify");
   const { textWithQuick } = await import("./lineChat");
   let ok = 0;
-  for (const to of targets) if (await pushMessages(to, [textWithQuick(text, buttons)])) ok++;
+  for (const to of targets) if (await pushMessages(to, [...guide, textWithQuick(text, buttons)])) ok++;
   return ok > 0 ? { ok } : { ok: 0, why: "LINEの送信に失敗" };
 }
 

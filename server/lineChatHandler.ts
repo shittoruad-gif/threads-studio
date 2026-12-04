@@ -7,6 +7,7 @@
  */
 import * as db from "./db";
 import { tryDocsBind } from "./docsBind";
+import { connectGuideImages } from "./connectGuide";
 import { parseOwnerRuleMessage, parseOwnerRules, addOwnerRule, removeOwnerRule, OWNER_RULES } from "../shared/ownerRules";
 import { buildPostCards, textWithQuick, textWithChoices, parsePostback, fmtJst, REWRITE_KINDS, MENU_ITEMS, announceGuideText, wantsAnnounce, HELP_TOPICS, helpQuick, settingsQuick, settingsSummary, shouldClearPendingInput, planUpgradeExitText } from "./lineChat";
 import { COUNSELING_QUESTIONS, quickQuestions } from "../shared/counseling";
@@ -549,12 +550,17 @@ async function repliesForConnect(userId: number): Promise<unknown[]> {
     // ★やることを先、状況をあと。リンクには add=1 を付けて、開いた直後に
     //   「追加」のボタンが画面のいちばん上に出るようにする（2026-09-17 お客様のご指摘。
     //   以前は連携済みの一覧と注意書きの下にボタンがあり、探し出せなかった）。
-    return [textWithQuick(
+    // ★まだ1件もつながっていない方には、実際の画面に赤枠を付けた手順書（画像2枚）を先に送る
+    //   （2026-12-04 三上様「連携でつまずく人が多いので、連携の手順を最初に送る。画像で」）。
+    //   クイックリプライは最後の1通にしか出ないので、画像はテキストより前に置く。
+    const guide = active.length === 0 ? connectGuideImages() : [];
+    return [...guide, textWithQuick(
       full
         ? `いま連携しているThreadsアカウントです。\n\n${list}\n\n` +
           `ご契約のプラン：${plan?.name ?? "—"}（連携できる上限 ${maxLabel}）\n\n` +
           "上限に達しているため、追加するには不要なアカウントの連携を解除するか、上位プランへの変更が必要です。"
-        : "Threadsアカウントを追加します。下のリンクを開くと、画面のいちばん上に追加のボタンが出ます。\n" +
+        : (active.length === 0 ? "上の画像が、連携の手順です（パソコンで約3分）。\n\n" : "") +
+          "Threadsアカウントを追加します。下のリンクを開くと、画面のいちばん上に追加のボタンが出ます。\n" +
           `${base}/threads-connect?add=1&openExternalBrowser=1&from=line\n\n` +
           "【やること】\n" +
           "1. リンクを開く（ログイン画面が出たら、Threads Studioのメールアドレスとパスワードを入れてください。そのまま追加の画面に進みます）\n" +
@@ -1181,9 +1187,10 @@ async function advanceCounseling(userId: number, lineUserId: string, st: Counsel
           )];
         }
         if (!linked) {
-          return [textWithQuick(
+          // ★連携を頼む最初の場面なので、手順書の画像を先に送る（2026-12-04）
+          return [...connectGuideImages(), textWithQuick(
             "ありがとうございます。これで投稿づくりの材料がそろいました。\n" +
-            "あとはThreadsのアカウントをつなぐだけで、翌朝から投稿が届きます。下の「アカウント連携」からどうぞ。",
+            "あとはThreadsのアカウントをつなぐだけで、翌朝から投稿が届きます。上の画像の手順で、下の「アカウント連携」から進めてください（パソコンがおすすめです）。",
             [{ label: "アカウント連携", data: "m=connect" }, ...MENU_HINT],
           )];
         }
@@ -1278,11 +1285,12 @@ async function saveCounselingFromChat(userId: number, lineUserId: string, st: Co
   const head = "ありがとうございました。設定が終わりました。\n内容を直したくなったら、いつでも「お店の情報」から確認・修正できます。\n\n" + quickNote + mismatchNote;
 
   if (accounts.length === 0) {
-    return [textWithQuick(
+    // ★連携を頼む最初の場面なので、手順書の画像を先に送る（2026-12-04）
+    return [...connectGuideImages(), textWithQuick(
       head +
       "次にやることが1つあります。\n" +
       "まだThreadsのアカウントとつながっていないため、このままでは投稿ができません。\n" +
-      "下の「アカウント連携」から、Threadsとつないでください。",
+      "上の画像の手順で、下の「アカウント連携」からThreadsとつないでください（パソコンがおすすめです）。",
       [{ label: "アカウント連携", data: "m=connect" }, ...MENU_HINT],
     )];
   }
