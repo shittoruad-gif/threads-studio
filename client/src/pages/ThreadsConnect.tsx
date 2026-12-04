@@ -38,7 +38,7 @@ const FROM_LINE_KEY = 'ts-oauth-from-line';
  *  「同じアカウントが連携されました」の案内が一度も出ていなかった。 */
 const OAUTH_INTENT_KEY = 'ts-oauth-intent';
 const LAST_WANTED_KEY = 'ts-oauth-last-wanted';
-type StoredIntent = { intent: ConnectIntent; expected: string | null; device: 'android' | 'iphone' | 'pc'; at: number };
+type StoredIntent = { intent: ConnectIntent; expected: string | null; device: 'android' | 'iphone' | 'pc'; at: number; tries?: number };
 function readStoredIntent(): StoredIntent | null {
   try {
     const raw = localStorage.getItem(OAUTH_INTENT_KEY);
@@ -59,6 +59,9 @@ export default function ThreadsConnect() {
   const [isProcessingCallback, setIsProcessingCallback] = useState(false);
   // 連携に失敗したときの案内（消えてしまう小さな表示ではなく、画面の上に残す）
   const [connectError, setConnectError] = useState<ConnectErrorView | null>(null);
+  // ★Threadsへ行ったのに、連携されないまま戻ってきた回数（30分以内・2026-12-04 三上様「何回も最初の画面に戻る場合は？」）。
+  //   Threadsのホームが開いた／ログインの途中で戻された／スマホでアプリに横取りされた、のときに起きる。
+  const [cameBackTries, setCameBackTries] = useState(0);
   const [disconnectTargetId, setDisconnectTargetId] = useState<number | null>(null);
 
   // Step 1: Extract OAuth code from URL on mount (before any redirects)
@@ -77,6 +80,12 @@ export default function ThreadsConnect() {
       return;
     }
 
+    if (!code) {
+      // 連携の印が残っている（＝30分以内にThreadsへ行った）のに、戻り先の番号が無い → 連携されずに戻ってきた
+      const prev = readStoredIntent();
+      if (prev) setCameBackTries(prev.tries ?? 1);
+    }
+
     if (code) {
       // Remove Threads' #_ suffix if present
       code = code.replace(/#_$/, '');
@@ -85,6 +94,17 @@ export default function ThreadsConnect() {
       // Clean URL but keep the code in state
       window.history.replaceState({}, '', window.location.pathname);
     }
+  }, []);
+
+  // ブラウザの「戻る」でこの画面が復元されたとき（読み直されないので上の処理が走らない）
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      const prev = readStoredIntent();
+      if (prev) setCameBackTries(prev.tries ?? 1);
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
   }, []);
 
   // Redirect to login only if NOT processing a callback
@@ -186,6 +206,7 @@ export default function ThreadsConnect() {
     onSuccess: (data) => {
       setIsProcessingCallback(false);
       setConnectError(null);
+      setCameBackTries(0);
       try { localStorage.removeItem(OAUTH_INTENT_KEY); } catch { /* 消せなくても30分で使わなくなる */ }
       // ★つなぎたいアカウントと違った：保存していないので、ご本人に選んでいただく
       if ((data as any).needsConfirm) {
@@ -329,7 +350,8 @@ export default function ThreadsConnect() {
       //   往路のクエリはThreadsの戻り先に引き継がれないので、ここで印を残す。
       if (fromLine) localStorage.setItem(FROM_LINE_KEY, '1');
       const intent: ConnectIntent = mode === 'switch' ? 'add' : (accounts?.length || 0) > 0 ? 'reconnect' : 'first';
-      const stored: StoredIntent = { intent, expected: wantedRef.current, device, at: Date.now() };
+      const before = readStoredIntent();
+      const stored: StoredIntent = { intent, expected: wantedRef.current, device, at: Date.now(), tries: (before?.tries ?? 0) + 1 };
       localStorage.setItem(OAUTH_INTENT_KEY, JSON.stringify(stored));
       if (wantedRef.current) localStorage.setItem(LAST_WANTED_KEY, wantedRef.current);
     } catch (e) {
@@ -410,6 +432,10 @@ export default function ThreadsConnect() {
 
   return (
     <div className="max-w-4xl mx-auto">
+      {/* ★連携されないまま戻ってきたときの案内（2026-12-04）。3回目からは詳しい案内に切り替え、運営にも知らせる */}
+      {cameBackTries > 0 && !connectError && !justConnected && !pendingConnect && (accounts?.length || 0) === 0 && (
+        <CameBackBox tries={cameBackTries} device={device} onRetry={() => { setCameBackTries(0); startOAuth('reconnect'); }} />
+      )}
       {/* ★連携に失敗したときの案内（何が起きたか・次に何をすればよいか）。2026-12-04 */}
       {connectError && !justConnected && (
         <div role="alert" className="bg-red-50 border-2 border-red-300 rounded-xl p-5 mb-6">
@@ -1312,6 +1338,42 @@ function ReachOptionsCard({ account }: { account: { id: number; grantedExtraScop
             {account.shareToIgStories ? t("オン") : t("オフ")}
           </Button>
         </div>
+      )}
+    </div>
+  );
+}
+
+
+/** 連携されないまま戻ってきた方への案内（ThreadsConnect の上部に出す） */
+function CameBackBox({ tries, device, onRetry }: { tries: number; device: 'android' | 'iphone' | 'pc'; onRetry: () => void }) {
+  const { t } = useLang();
+  const report = trpc.threads.reportConnectLoop.useMutation();
+  const reported = useRef(false);
+  const many = tries >= 3;
+  useEffect(() => {
+    if (many && !reported.current) { reported.current = true; report.mutate({ tries, device }); }
+  }, [many]);
+  return (
+    <div role="status" className="bg-amber-50 border-2 border-amber-300 rounded-xl p-5 mb-6 text-amber-950">
+      {!many ? (
+        <>
+          <p className="font-bold text-base sm:text-lg">{t('Threadsから、連携されないまま戻ってきました')}</p>
+          <p className="text-sm mt-2 leading-relaxed">{t('Threadsのログインのあと、Threadsのホーム（おすすめの投稿）が開いてしまうことがあります。ログインはもう済んでいるので、もう一度押すと、今度は青いボタン（「〇〇として続行」）の画面が出ます。')}</p>
+          {device !== 'pc' && <p className="text-sm mt-2 leading-relaxed font-bold">{t('スマホではThreadsアプリが割り込んで戻ってしまいやすいです。できればパソコンでお試しください。')}</p>}
+          <Button className="w-full sm:w-auto mt-4 bg-emerald-600 hover:bg-emerald-700 text-white py-5 text-base" onClick={onRetry}>{t('もう一度連携する')}</Button>
+        </>
+      ) : (
+        <>
+          <p className="font-bold text-base sm:text-lg">{t('何度も戻ってしまうときは、次を順に確かめてください')}</p>
+          <ol className="list-decimal ml-5 text-sm mt-2 space-y-2 leading-relaxed">
+            <li>{t('新しいタブで threads.com を開き、お店のアカウントでログインできているか確かめます（左下や右上にお店のアイコンが出ていればOK）。')}</li>
+            <li>{t('ログインで「パスワードが違います」と出るときは、お店のInstagramのパスワードを入れてください（Threadsは同じものです）。分からないときは、ログイン画面の「パスワードを忘れた場合」から作り直せます。')}</li>
+            <li>{t('ログインできたら、この画面に戻って「もう一度連携する」を押します。')}</li>
+            <li>{t('それでも戻るときは、いつもと別のブラウザ（Chrome など）で、このページを開いて試してください。')}</li>
+          </ol>
+          <p className="text-sm mt-3 leading-relaxed">{t('運営にも知らせました。止まった画面のスクリーンショットを公式LINEにお送りいただければ、続きをご案内します。')}</p>
+          <Button className="w-full sm:w-auto mt-4 bg-emerald-600 hover:bg-emerald-700 text-white py-5 text-base" onClick={onRetry}>{t('もう一度連携する')}</Button>
+        </>
       )}
     </div>
   );

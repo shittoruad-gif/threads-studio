@@ -99,6 +99,7 @@ async function handleThreadsCallback(ctx: any, input: { code: string; expectedUs
 
 /** 連携の失敗を運営へ（同じ方は10分に1回まで。押し直しで何度も鳴らさない） */
 const connectFailureNotifiedAt = new Map<number, number>();
+const connectLoopNotifiedAt = new Map<number, number>();
 async function notifyConnectFailure(userId: number, e: unknown, device: string) {
   try {
     const raw = String((e as any)?.message ?? e ?? '');
@@ -2374,6 +2375,24 @@ ${cloneNgWords.map((w) => `    ・「${w}」`).join('\n')}
           void notifyConnectFailure(ctx.user.id, e, input.device ?? 'pc');
           throw e;
         }
+      }),
+
+    // ★連携されないまま何度も戻ってきた方を運営へ知らせる（画面から自動で呼ぶ・同じ方は30分に1回・2026-12-04）
+    reportConnectLoop: protectedProcedure
+      .input(z.object({ tries: z.number().int().min(1).max(100), device: z.enum(['android', 'iphone', 'pc']) }))
+      .mutation(async ({ ctx, input }) => {
+        const last = connectLoopNotifiedAt.get(ctx.user.id) ?? 0;
+        if (Date.now() - last < 30 * 60_000) return { notified: false as const };
+        connectLoopNotifiedAt.set(ctx.user.id, Date.now());
+        try {
+          const u: any = await db.getUserById(ctx.user.id).catch(() => null);
+          const { notifyOwner } = await import('./_core/notification');
+          await notifyOwner({
+            title: `Threads連携で何度も戻っています：${u?.storeName ?? u?.name ?? '(店名なし)'}`,
+            content: `user ${ctx.user.id}・${input.device}\n30分以内に${input.tries}回、Threadsへ行って連携されないまま戻りました。お客様の画面には「threads.comでログインできているか・パスワード・別のブラウザ」の確かめ方を出しています。`,
+          });
+        } catch (e) { console.warn('[ThreadsConnect] 戻りの知らせに失敗:', (e as Error)?.message); }
+        return { notified: true as const };
       }),
 
     // ★つなぎたいアカウントと違ったときの、ご本人の選択（保留しておいた連携を使う／捨てる）
