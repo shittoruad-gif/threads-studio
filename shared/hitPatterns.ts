@@ -161,3 +161,16 @@ export function buildHitPatternAngle(pattern: string): { id: string; label: stri
       + "中身はこの店の入力情報だけで書く。型に合う事実が入力情報に無い段は、無理に埋めずに省く。\n【型】\n" + String(pattern).trim(),
   };
 }
+
+/**
+ * 業種に関係なく使える「地元への問いかけ」の型か（2026-12-04 三上様「伸びた投稿は反映させて。他のアカウントの伸びた投稿も含め」）。
+ * 方言・地域ならではの言葉や習慣・呼び方の違いを聞いて、問いかけで終える型。体の悩み・不調・ビジネス・発信元の宣伝へつなげる型は含めない。
+ * 自社の店（Moveact）は業種が health なので、ふだんは other に分けられたこの型（普段の数十〜数百倍読まれた）を使えていなかった。
+ */
+export function isLocalQuestionShape(pattern: string | null | undefined): boolean {
+  const t = String(pattern ?? "");
+  if (!/(地域|方言|地元|土地)/.test(t)) return false;
+  if (!/(問いかけ|疑問|質問)/.test(t)) return false;
+  if (/(悩み|不調|ビジネス|思い込み|サービス|施設名|専門性)/.test(t)) return false;
+  return true;
+}

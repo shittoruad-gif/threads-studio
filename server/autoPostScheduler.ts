@@ -1098,6 +1098,11 @@ export async function generateAutoPost(
     // ★自社の学習用アカウント（strictAccount）だけ：1行目の重なりの検査（60日）が見るのと同じ期間の「地元の会話」の書き出しを、先に渡す
     //   （2026-11-29 夜間整備・shared/localTalk.ts usedLocalTalkOpeners）。acc10 は作り直しの3回とも前に出した問いかけに戻って枠が欠けていた。
     //   検査は変えない。お客様のアカウントには入れない（最後は承認カードで出るので枠は欠けない・書き方を変えない）
+    // ★自社の店（relevantOnly・12/4 三上様「伸びた投稿は反映させて」）：自社で実際に伸びた地元への問いかけを手本に渡す
+    let ownLocalWinners: string[] = [];
+    if (localTalkTurn && localTalkPlanFor(threadsAccountId)?.relevantOnly) {
+      try { ownLocalWinners = await (await import('./ownLocalWinners')).getOwnLocalWinners(); } catch { ownLocalWinners = []; }
+    }
     let usedLocalOpeners: { recent: string[]; frequent: string[] } | null = null;
     if (localTalkTurn && threadsAccountId && (await import('../shared/accountStyle')).strictAccount(threadsAccountId)) {
       try { usedLocalOpeners = usedLocalTalkOpeners(await db.getPostContentsSince(threadsAccountId, 60), recentLocalTalks([...dislikedLocalTalks, ...recentPosts])); } catch { usedLocalOpeners = null; }
@@ -1685,7 +1690,7 @@ export async function generateAutoPost(
           + (personal ? personalModePromptOverride() : '')
           // ★地元の会話の回（2026-10-18・shared/localTalk.ts）。長さ・絵文字・締めの共通指示より後ろ＝より優先。
           //   ご本人の手直しの決まり（editLessonsNote）はこれより後ろ（ご本人の直しを優先する）
-          + (localTalkTurn ? localTalkNote({ places: localTalkPlaces(project.area, approvedLocalTerms(project)), allowEmoji, recentSeasonFood: recentSeasonFoodTalk([...recentPosts, ...dislikedLocalTalks]), recentTalks: recentLocalTalks([...dislikedLocalTalks, ...recentPosts]), focus: localTalkPlanFor(threadsAccountId)?.focus ?? null, usedOpeners: usedLocalOpeners, relevantOnly: !!localTalkPlanFor(threadsAccountId)?.relevantOnly }) : '')
+          + (localTalkTurn ? localTalkNote({ places: localTalkPlaces(project.area, approvedLocalTerms(project)), allowEmoji, recentSeasonFood: recentSeasonFoodTalk([...recentPosts, ...dislikedLocalTalks]), recentTalks: recentLocalTalks([...dislikedLocalTalks, ...recentPosts]), focus: localTalkPlanFor(threadsAccountId)?.focus ?? null, usedOpeners: usedLocalOpeners, relevantOnly: !!localTalkPlanFor(threadsAccountId)?.relevantOnly, winners: ownLocalWinners }) : '')
           // ★毎回直しているところ（2026-10-08）。長さ・改行の最終指示より後ろ＝より優先
           + editLessonsNote
           // ★お客様が自分で決めた書き方（2026-10-18）。手直しの決まりの後ろ

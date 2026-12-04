@@ -219,7 +219,7 @@ export function pickFreshLocalTopic(pick: number = Math.random()): string {
   return LOCAL_TALK_FRESH_TOPICS[i]!;
 }
 
-export function localTalkNote(opts: { places: readonly string[]; allowEmoji: boolean; recentSeasonFood?: string | null; recentTalks?: readonly string[] | null; focus?: string | null; usedOpeners?: { recent: readonly string[]; frequent: readonly string[] } | null; freshTopicPick?: number; relevantOnly?: boolean }): string {
+export function localTalkNote(opts: { places: readonly string[]; allowEmoji: boolean; recentSeasonFood?: string | null; recentTalks?: readonly string[] | null; focus?: string | null; usedOpeners?: { recent: readonly string[]; frequent: readonly string[] } | null; freshTopicPick?: number; relevantOnly?: boolean; winners?: readonly string[] | null }): string {
   const places = opts.places.length ? opts.places.map((p) => `「${p}」`).join('') : '登録の地域';
   // ★自社の店（relevantOnly・12/4）は、書き出しの重なりを避けるときも「土地と関係のない暮らしの話・地名なし・体の話なし」へ寄せない。
   //   書き出しを避ける指示だけ残し、話題は寄せ方（focus）に従わせる
@@ -249,7 +249,7 @@ export function localTalkNote(opts: { places: readonly string[]; allowEmoji: boo
 （実測：このアプリのお店で、店主が手で書いた「地元の人への小さな問いかけ」はAIの投稿より桁違いに見られ、返信も多く付いた。）
 - 話題は次のどれか1つ：地元の食べ物・名物／地元の身近な場所や景色（川・海・駅・通り・公園など）／この季節の地元のこと／方言・言い方の違い／暮らしのあるある（家事・仕事・寝るとき・運転など、だれにでもあるちょっとした場面）。
 - ★実測（2026-12-04・全アカウントの地元の会話540本）：よく見られたのは「この土地の人にしか答えられない具体的な話」。運転・道（普段の3.4倍）／場所・景色（2.8倍）／食べ物・名物（2.5倍）／方言・言い方（1万回以上見られた投稿の多くがこれ）。天気・季節のあいさつ（1.3倍）と、どの町でも言える暮らしの話（0.9倍）は伸びない。迷ったら、方言・道・食べ物・場所から1つ選び、物の名前を1つ入れて聞く。
-${avoidFood}${avoidSame}${avoidUsed}${opts.focus ? `- ★このお店の「地元の会話」の寄せ方（上の話題の種類より優先）：${opts.focus}\n` : ''}${genericFresh ? `- ★今回の話題は土地と関係のない暮らしの話なので、地名（${places}）は1つも書かない。「（地名）で、」「（地名）でタオルを干すとき」「（地名）でも〜な人」「（地名）の人に聞きたいです」のように地名を付け足さない。「笑」は付けない。体の不調（腰が重い・肩がこる など）の話にしない。` : `- 地名（${places}のどれか）は、話の中身として自然なときだけ1回入れる。「（県名）、秋の夜長に何してます？」のように地名を頭に付け足すだけの形はしない。地元の食べ物・場所の名前そのものが地名になっていればそれで十分（10/26 三上様「地域名を無理やり入れて不自然」）。`}
+${(opts.winners ?? []).length ? `- ★このお店（自社）で実際によく読まれ、返信も付いた地元への問いかけ（形の手本）：${(opts.winners ?? []).map((w) => `「${Array.from(w).slice(0, 60).join('')}」`).join('')}。同じ物・同じ問いは使わず、物や場所や言い方を変えて、この形（この土地の物の名前を出して、一言で答えられることを聞く）で書く。ほかの地域の地名は、このお店の地域の物に置きかえる。\n` : ''}${avoidFood}${avoidSame}${avoidUsed}${opts.focus ? `- ★このお店の「地元の会話」の寄せ方（上の話題の種類より優先）：${opts.focus}\n` : ''}${genericFresh ? `- ★今回の話題は土地と関係のない暮らしの話なので、地名（${places}）は1つも書かない。「（地名）で、」「（地名）でタオルを干すとき」「（地名）でも〜な人」「（地名）の人に聞きたいです」のように地名を付け足さない。「笑」は付けない。体の不調（腰が重い・肩がこる など）の話にしない。` : `- 地名（${places}のどれか）は、話の中身として自然なときだけ1回入れる。「（県名）、秋の夜長に何してます？」のように地名を頭に付け足すだけの形はしない。地元の食べ物・場所の名前そのものが地名になっていればそれで十分（10/26 三上様「地域名を無理やり入れて不自然」）。`}
 - 1文目を「（地名）も冷え込んできましたね」「（地名）もすっかり冬ですね」「（地名）の冬は寒いですね」のような、地名＋季節・天気のあいさつにしない（どの町でも言える文になる）。聞きたい物・場所・言い方そのものから書き出す。
 - 最後は、地元の人が一言で答えられる具体的な小さな質問で終える（形の例：「〜派ですか？」「〜って言います？」「〜ですかね？」「〜教えてください」）。
 - 長さは${LOCAL_TALK.targetMin}〜${LOCAL_TALK.targetMax}字（長くても80字）。1〜3行。説明・理由・オチ・締めの挨拶は足さない。

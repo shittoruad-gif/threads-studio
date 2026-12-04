@@ -118,16 +118,35 @@ export async function refreshHitPatterns(opts: { dryRun?: boolean; limit?: numbe
 export async function pickHitPatternId(accountId: number, group: BusinessGroup): Promise<number | null> {
   const db = await getDb();
   if (!db) return null;
+  const { strictAccount, STRICT_BLOCKED_HIT_PATTERNS } = await import('../shared/accountStyle');
+  const strict = strictAccount(accountId);
+  // ★自社の店（12/4 三上様「伸びた投稿を反映させて。他のアカウントの伸びた投稿も含め」）：
+  //   同じ業種の型に加えて、業種に関係ない「地元への問いかけ」の型（shared/hitPatterns.ts isLocalQuestionShape）も候補にする
   const rows: any[] = ((await db.execute(sql`
-    SELECT h.id, h.sourceAccountId,
+    SELECT h.id, h.sourceAccountId, h.ratio, h.businessGroup, h.pattern,
       (SELECT COUNT(*) FROM scheduledPosts s WHERE s.hitPatternId = h.id AND s.createdAt >= NOW() - INTERVAL 14 DAY) used,
       (SELECT COUNT(*) FROM scheduledPosts s WHERE s.hitPatternId = h.id AND s.threadsAccountId = ${accountId} AND s.createdAt >= NOW() - INTERVAL 30 DAY) usedHere
     FROM hitPatterns h
-    WHERE h.status = 'active' AND h.businessGroup = ${group}`)) as any)[0] ?? [];
-  // ★自社アカウントでは NG の形を呼び戻す型を使わない（shared/accountStyle.ts・2026-11-26）
-  const { strictAccount, STRICT_BLOCKED_HIT_PATTERNS } = await import('../shared/accountStyle');
-  if (strictAccount(accountId)) rows.splice(0, rows.length, ...rows.filter((r) => !STRICT_BLOCKED_HIT_PATTERNS.includes(Number(r.id))));
+    WHERE h.status = 'active' AND (h.businessGroup = ${group} OR ${strict ? 1 : 0} = 1)`)) as any)[0] ?? [];
+  const { isLocalQuestionShape } = await import('../shared/hitPatterns');
+  if (strict) {
+    // 地元への問いかけの型は、直近4本（同じ日のうち）にもう地元の問いかけ（地元の会話・この型）があれば使わない＝雑談ばかりに戻さない
+    const recent: any[] = ((await db.execute(sql`
+      SELECT angle, hitPatternId FROM scheduledPosts WHERE threadsAccountId = ${accountId} AND source = 'auto'
+        AND status IN ('posted','pending','awaiting_approval','processing') ORDER BY id DESC LIMIT 4`)) as any)[0] ?? [];
+    const localIds = new Set(rows.filter((r) => isLocalQuestionShape(r.pattern)).map((r) => Number(r.id)));
+    const localRecently = recent.some((r) => r.angle === 'local_talk' || localIds.has(Number(r.hitPatternId)));
+    rows.splice(0, rows.length, ...rows.filter((r) =>
+      // ★自社アカウントでは NG の形を呼び戻す型を使わない（shared/accountStyle.ts・2026-11-26）
+      !STRICT_BLOCKED_HIT_PATTERNS.includes(Number(r.id))
+      && (r.businessGroup === group ? !(localRecently && localIds.has(Number(r.id))) : (localIds.has(Number(r.id)) && !localRecently))));
+  }
   if (rows.length === 0) return null;
+  // ★自社の店は、この店で使った回数が同じなら、よく伸びた型（普段の何倍か）から先に使う
+  if (strict) {
+    rows.sort((a, b) => Number(a.usedHere) - Number(b.usedHere) || Number(b.ratio) - Number(a.ratio) || Math.random() - 0.5);
+    return Number(rows[0].id);
+  }
   rows.sort((a, b) =>
     Number(a.usedHere) - Number(b.usedHere)
     || (Number(a.sourceAccountId) === accountId ? 1 : 0) - (Number(b.sourceAccountId) === accountId ? 1 : 0)
