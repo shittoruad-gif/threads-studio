@@ -22,6 +22,13 @@
  */
 export const OPS_IGNORE_USER_IDS: ReadonlySet<number> = new Set([6518, 7961, 19190]);
 
+/**
+ * 自動のフォローを送らない方（朝の報告には出す）。
+ *   7269 … 自社のアカウント
+ *   556  … 身内の方。送ってよいかを三上様に確認するまで止めておく（2026-12-04）
+ */
+export const FOLLOWUP_AUTO_SKIP_USER_IDS: ReadonlySet<number> = new Set([7269, 556]);
+
 export const STALL_DAYS = 3;
 export const SILENT_DAYS = 3;
 /** 同じお客様への案は、この日数あける */
@@ -92,7 +99,10 @@ export function isBlockingStep(key: string | null | undefined): boolean {
   return BLOCKING_STEPS.has(stepBase(key));
 }
 
-export type StallReason = "setup" | "silent";
+/** todo＝投稿は出ているが、設定の工程に済んでいないものが残っている（12/4 三上様「できていないことだけを送る」） */
+export type StallReason = "setup" | "silent" | "todo";
+/** 登録からこの日数は、済んでいない工程が残っていても「todo」のご連絡をしない（設定の途中の方に重ねない） */
+export const TODO_GRACE_DAYS = 3;
 /** upcoming＝公開の予約は入っていて、まだその時刻が来ていないだけ（2026-11-02 初回の公開前に「原因不明」と出ていた） */
 export type SilentCause = "approval" | "cooldown" | "failed" | "upcoming" | "unknown";
 
@@ -138,6 +148,18 @@ export interface DraftInput {
   /** プロプラン以上（運営が一緒に進める・Zoomの案内ができる） */
   proSupport: boolean;
   silentCause?: SilentCause;
+  /**
+   * いま済んでいない工程の名前（server/nextAction.ts getSetupSteps の done=false だけ）。
+   * 済んでいることは書かない。プロフィール・連携は毎日Threadsから読み直した値、ピン留めは公開プロフィールで確かめた値で判定している。
+   */
+  undone?: string[];
+}
+
+/** 「まだ済んでいないこと」の一覧（最大8件。無ければ空文字） */
+export function undoneList(undone: string[] | undefined): string {
+  const items = (undone ?? []).map((x) => String(x || "").trim()).filter(Boolean).slice(0, 8);
+  if (items.length === 0) return "";
+  return `\n\nまだ済んでいないこと（${items.length}件）\n` + items.map((x) => `・${x}`).join("\n");
 }
 
 /** お客様へ送る文が作れない（運営側で対応する）ケース */
@@ -177,6 +199,8 @@ export function draftMessage(i: DraftInput): string {
   let body: string;
   if (i.reason === "setup" && i.stepKey) {
     body = stepBody(i.stepKey, acct);
+  } else if (i.reason === "todo") {
+    body = "毎日の投稿は動いておりますが、はじめの設定に、まだ済んでいないものが残っておりましたのでご連絡しました。\n下のボタンから、上のものから順に進められます。";
   } else {
     // silent（承認待ちのまま流れている）
     body = `ここ${i.days}日ほど、投稿が公開されていない状態でしたのでご連絡しました。\n` +
@@ -192,13 +216,14 @@ export function draftMessage(i: DraftInput): string {
       ? "\n\n文字だけでは進めにくい場合は、Zoomで画面を一緒に見ながら進めることもできます（初回30分）。「Zoom希望」とお送りください。ご自身でやるのが大変なときは、運営が代わりに進めることもできます。"
       : "\n\nお困りのときは、その画面のスクリーンショットをこのトークに送ってください。こちらで確認してお返しします。")
     : "\n\nお困りのことがあれば、このトークにそのままお送りください（画面のスクリーンショットでも大丈夫です）。";
-  return head + body + help + "\nよろしくお願いいたします。";
+  return head + body + undoneList(i.undone) + help + "\nよろしくお願いいたします。";
 }
 
 export interface AdminCardInput {
   userName: string;
   planName: string;
   reason: StallReason;
+  undone?: string[];
   stepKey: string | null;
   accountName?: string | null;
   days: number;
@@ -228,7 +253,9 @@ export function internalNote(cause: SilentCause | undefined): string {
 
 /** 三上様へお送りする事実のまとめ */
 export function adminCard(i: AdminCardInput): string {
-  const what = i.reason === "setup" && i.stepKey
+  const what = i.reason === "todo"
+    ? `投稿は出ているが、設定に済んでいない工程がある（${stepLabel(i.stepKey ?? "", i.accountName)} ほか）`
+    : i.reason === "setup" && i.stepKey
     ? `${stepLabel(i.stepKey, i.accountName)}（${i.days}日前から${i.stepSince ? `・${i.stepSince.slice(5).replace("-", "/")}〜` : ""}）`
     : `${i.days}日間、公開ゼロ（${CAUSE_LABEL[i.silentCause ?? "unknown"]}）`;
   const lines = [

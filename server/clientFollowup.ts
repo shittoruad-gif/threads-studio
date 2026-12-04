@@ -14,9 +14,9 @@
  */
 import { sql } from "drizzle-orm";
 import * as db from "./db";
-import { detectNextAction } from "./nextAction";
+import { detectNextAction, getSetupSteps } from "./nextAction";
 import {
-  OPS_IGNORE_USER_IDS, REPROPOSE_DAYS, SILENT_DAYS, AUTO_SEND_MAX_PER_STEP, autoSendDecision, autoSendMax, adminCard, decideStall, draftMessage, needsInternalFixOnly, internalNote,
+  OPS_IGNORE_USER_IDS, FOLLOWUP_AUTO_SKIP_USER_IDS, REPROPOSE_DAYS, TODO_GRACE_DAYS, SILENT_DAYS, AUTO_SEND_MAX_PER_STEP, autoSendDecision, autoSendMax, adminCard, decideStall, draftMessage, needsInternalFixOnly, internalNote,
   type SilentCause,
 } from "@shared/clientFollowup";
 
@@ -93,9 +93,11 @@ export interface FollowupTarget {
   userName: string;
   planName: string;
   proSupport: boolean;
-  reason: "setup" | "silent";
+  reason: "setup" | "silent" | "todo";
   stepKey: string | null;
   accountName: string | null;
+  /** いま済んでいない工程の名前（済んでいるものは入れない） */
+  undone: string[];
   days: number;
   stepSince: string | null;
   lastPostedAt: string | null;
@@ -135,16 +137,21 @@ export async function listStalledClients(): Promise<FollowupTarget[]> {
         daysSinceLastPost: daysSince(posts?.last),
         daysSinceConnect: daysSince(acc?.first),
       });
-      if (!decision) continue;
+      // ★いまのアカウントの状態から、済んでいない工程だけを集める（12/4 三上様「できているかを確認して、できていないことだけを送る」）。
+      //   プロフィール・連携は accountHealthJob が毎日Threadsから読み直した値、ピン留めは公開プロフィールで確かめた値。
+      const undone = (await getSetupSteps(u.id).catch(() => [] as any[])).filter((s: any) => !s.done).map((s: any) => String(s.label));
+      const oldEnough = (daysSince(u.createdAt) ?? 0) >= TODO_GRACE_DAYS;
+      if (!decision && !(stepKey && undone.length > 0 && oldEnough)) continue;
 
       const line: any = await one(sql`SELECT MAX(lastActiveAt) AS m FROM userLineLinks WHERE userId = ${u.id}`);
       const t: FollowupTarget = {
         userId: u.id, userName: String(u.name || u.email || `#${u.id}`), planName: String(plan.name),
         proSupport: Number(plan.features?.maxAutoPostsPerDay ?? 0) >= 3,
-        reason: decision.reason, stepKey, accountName: (action as any)?.accountName ?? null, days: decision.days,
+        reason: decision ? decision.reason : "todo", stepKey, accountName: (action as any)?.accountName ?? null,
+        days: decision ? decision.days : st.days, undone,
         stepSince: jstDate(st.since), lastPostedAt: jstDate(posts?.last), lastLineActiveDays: daysSince(line?.m),
       };
-      if (decision.reason === "silent") {
+      if (decision?.reason === "silent") {
         const c = await silentCauseOf(u.id);
         t.silentCause = c.cause; t.silentDetail = c.detail;
       }
@@ -166,7 +173,7 @@ async function deliverToCustomer(userId: number, reason: string, text: string): 
   const targets = await db.getLineUserIdsForUser(userId).catch(() => [] as string[]);
   if (targets.length === 0) return { ok: 0, why: "公式LINEがつながっていない" };
   let buttons: { label: string; data: string }[];
-  if (reason === "setup") {
+  if (reason === "setup" || reason === "todo") {
     const action = await detectNextAction(userId).catch(() => null);
     if (!action) return { ok: 0, why: "すでに次の工程に進まれている" };
     buttons = (action.buttons ?? []).slice(0, 3);
@@ -199,9 +206,14 @@ export async function runClientFollowup(opts: { dryRun?: boolean } = {}): Promis
       const prevSame: any = await one(sql`
         SELECT COUNT(*) AS n FROM clientFollowups
         WHERE userId = ${t.userId} AND status = 'sent' AND reason = ${t.reason} AND (stepKey <=> ${t.stepKey})`);
-      const lastAny: any = await one(sql`SELECT MAX(decidedAt) AS last FROM clientFollowups WHERE userId = ${t.userId} AND status = 'sent'`);
+      // 前回のご連絡：自動・手動のフォローに加えて、運営が個別にお返事した日も数える（個別の連絡の直後に重ねない）
+      const lastAny: any = await one(sql`
+        SELECT GREATEST(
+          COALESCE((SELECT MAX(decidedAt) FROM clientFollowups WHERE userId = ${t.userId} AND status = 'sent'), '2000-01-01'),
+          COALESCE((SELECT MAX(repliedAt) FROM supportQuestions WHERE userId = ${t.userId}), '2000-01-01')) AS last`);
+      if (lastAny && new Date(lastAny.last).getFullYear() <= 2000) lastAny.last = null;
       const internal = needsInternalFixOnly({ reason: t.reason, silentCause: t.silentCause });
-      if (autoOn && !internal) {
+      if (autoOn && !internal && !FOLLOWUP_AUTO_SKIP_USER_IDS.has(Number(t.userId))) {
         const lv = Number(prevSame?.n ?? 0) + 1;
         const verdict = autoSendDecision({ sentSameStep: Number(prevSame?.n ?? 0), daysSinceLastSent: daysSince(lastAny?.last), stepKey: t.stepKey });
         if (verdict === "wait") continue;
@@ -225,7 +237,7 @@ export async function runClientFollowup(opts: { dryRun?: boolean } = {}): Promis
         }
         const text = draftMessage({
           userName: t.userName, reason: t.reason, stepKey: t.stepKey, accountName: t.accountName,
-          days: t.days, level: lv, proSupport: t.proSupport, silentCause: t.silentCause,
+          days: t.days, level: lv, proSupport: t.proSupport, silentCause: t.silentCause, undone: t.undone,
         });
         messages.push(`${autoCard}\n──── 自動で送る文（${lv}回目）\n${text}`);
         if (opts.dryRun) continue;
@@ -248,6 +260,7 @@ export async function runClientFollowup(opts: { dryRun?: boolean } = {}): Promis
         continue;
       }
 
+      if (FOLLOWUP_AUTO_SKIP_USER_IDS.has(Number(t.userId)) || t.reason === "todo") continue; // 案も作らない
       // ── ここから下は、自動で送らない場合（運営側で直すもの／CLIENT_FOLLOWUP_AUTO_OFF=1）──
       // 判断待ちがある、または REPROPOSE_DAYS 日以内に案を出していれば出し直さない
       const recent: any = await one(sql`

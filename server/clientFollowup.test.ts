@@ -79,6 +79,16 @@ describe("文面", () => {
     expect(autoSendDecision({ sentSameStep: 1, daysSinceLastSent: 30, stepKey: "auto_off" })).toBe("capped"); // ご自分でOFFにした方へは1度だけ
   });
 
+  it("済んでいないことだけを並べる（済んでいることは書かない・無ければ見出しも出さない）", () => {
+    const t = draftMessage({ userName: "山田", reason: "todo", stepKey: "no_link", days: 9, level: 1, proSupport: false,
+      undone: ["ご案内先URLを登録", "作った固定投稿をThreadsでピン留めする"] });
+    expect(t).toContain("まだ済んでいないこと（2件）");
+    expect(t).toContain("・ご案内先URLを登録");
+    expect(t).not.toContain("Threadsアカウントを連携");
+    const none = draftMessage({ userName: "山田", reason: "silent", stepKey: null, days: 3, level: 1, proSupport: true, silentCause: "approval", undone: [] });
+    expect(none).not.toContain("まだ済んでいないこと");
+  });
+
   it("三上様への事実のまとめ", () => {
     const c = adminCard({ userName: "山田", planName: "プロプラン", reason: "setup", stepKey: "no_account", days: 5, stepSince: "2026-09-20",
       lastPostedAt: null, lastLineActiveDays: 2, level: 1 });
