@@ -27,7 +27,7 @@ import { pickRotatingTopic, usedInRecentPosts } from "../shared/topicRotation";
 import { trialRules, inLearning, isUncappedAccount } from "../shared/learningAccounts";
 import { isTreeDesignKey } from "../shared/treeDesign";
 import { bannedRuleFor, scrubProjectForAccount, findAccountBannedWord, accountBannedNote } from "../shared/accountBannedWords";
-import { LOCAL_TALK_ANGLE_ID, localTalkNote, localTalkPlaces, localTalkOptedOut, localTalkOptedOutByRules, recentSeasonFoodTalk, recentLocalTalks, usedLocalTalkOpeners, localTalkPlanFor, localTalkDue } from "../shared/localTalk";
+import { LOCAL_TALK_ANGLE_ID, localTalkNote, localTalkPlaces, localTalkOptedOut, localTalkOptedOutByRules, recentSeasonFoodTalk, recentLocalTalks, usedLocalTalkOpeners, localTalkPlanFor, localTalkDue, localTalkCapped, offTopicLocalTalk } from "../shared/localTalk";
 
 /**
  * 試し生成（scripts/ops/autopost-dryrun.mts・AUTOPOST_DRY_RUN=1）のときだけ、書き方の決まりを差し替えて試す。
@@ -798,6 +798,8 @@ export async function generateAutoPost(
     const excludeLocalTalk = (() => {
       if (localTalkOptedOut(userId)) return true;
       if (localTalkOptedOutByRules(rulesForLocalTalk)) return true;
+      // ★自社の店（shared/localTalk.ts LOCAL_TALK_ACCOUNT_PLAN capped・12/4）：直近 everyN-1 本にあれば選ばない＝1日1本まで
+      if (localTalkCapped(localTalkPlanFor(threadsAccountId), recentAngles)) return true;
       if (localTalkPlaces(project.area, approvedLocalTerms(project)).length === 0) return true;
       // 求人のアカウントは外す。ただし「地元の人に届ける求人」のお客様だけは使う（shared/recruitingPost.ts RECRUITING_LOCAL・2026-11-22）
       if (looksLikeRecruiting(project) && !recruitingLocalFor(userId) && !recruitingLocalTalkOnly(userId)) return true;
@@ -1683,7 +1685,7 @@ export async function generateAutoPost(
           + (personal ? personalModePromptOverride() : '')
           // ★地元の会話の回（2026-10-18・shared/localTalk.ts）。長さ・絵文字・締めの共通指示より後ろ＝より優先。
           //   ご本人の手直しの決まり（editLessonsNote）はこれより後ろ（ご本人の直しを優先する）
-          + (localTalkTurn ? localTalkNote({ places: localTalkPlaces(project.area, approvedLocalTerms(project)), allowEmoji, recentSeasonFood: recentSeasonFoodTalk([...recentPosts, ...dislikedLocalTalks]), recentTalks: recentLocalTalks([...dislikedLocalTalks, ...recentPosts]), focus: localTalkPlanFor(threadsAccountId)?.focus ?? null, usedOpeners: usedLocalOpeners }) : '')
+          + (localTalkTurn ? localTalkNote({ places: localTalkPlaces(project.area, approvedLocalTerms(project)), allowEmoji, recentSeasonFood: recentSeasonFoodTalk([...recentPosts, ...dislikedLocalTalks]), recentTalks: recentLocalTalks([...dislikedLocalTalks, ...recentPosts]), focus: localTalkPlanFor(threadsAccountId)?.focus ?? null, usedOpeners: usedLocalOpeners, relevantOnly: !!localTalkPlanFor(threadsAccountId)?.relevantOnly }) : '')
           // ★毎回直しているところ（2026-10-08）。長さ・改行の最終指示より後ろ＝より優先
           + editLessonsNote
           // ★お客様が自分で決めた書き方（2026-10-18）。手直しの決まりの後ろ
@@ -2222,7 +2224,10 @@ export async function generateAutoPost(
         // ★土地と関係のない話に付け足した地名を外す（2026-12-03 三上様「玉島店が不自然すぎます」・shared/localTalk.ts stripTackedOnPlace）。
         //   話題を「暮らしの小さな場面」に限っている回（自社の学習用アカウント・usedLocalOpeners.frequent あり）だけ。
         //   外せない形で残っていれば作り直す。最後の作り直しではそのまま進める。
-        if (usedLocalOpeners?.frequent?.length) {
+        // ★自社の店（relevantOnly・12/4）：町の話（場所・名物・方言）は地名が主役なので外さない。
+        //   体の話に地名が付いたときだけ、12/3 の決まりどおり外す／作り直す（最後の1回でも通さない）
+        const ltRelevantOnly = !!localTalkPlanFor(threadsAccountId)?.relevantOnly;
+        if (ltRelevantOnly ? (await import('../shared/localTalk')).bodyTalk(naturalMain) : !!usedLocalOpeners?.frequent?.length) {
           const { stripTackedOnPlace, remainingPlace, tackedOnPlaceRetryHint } = await import('../shared/localTalk');
           const ltPlaces = localTalkPlaces(project.area, approvedLocalTerms(project));
           const noPlace = stripTackedOnPlace(naturalMain, ltPlaces);
@@ -2231,7 +2236,7 @@ export async function generateAutoPost(
             naturalMain = noPlace;
           }
           const left = remainingPlace(naturalMain, ltPlaces);
-          if (left && !lastAttempt) {
+          if (left && (!lastAttempt || ltRelevantOnly)) {
             console.warn(`[AutoPost] tackedOnPlace: 土地と関係のない話に地名「${left}」→ 作り直し userId=${userId} projectId=${project.id}`);
             noteReject('tackedOnPlace', userId, threadsAccountId, postingTimeIndex, tackedOnPlaceRetryHint(left), { detail: `付け足しの地名：${left}` });
             return false;
@@ -2711,6 +2716,14 @@ export async function generateAutoPost(
 
     // ★自社アカウント（strictAccount）は最後の1回でも通さない（2026-11-26「過去のNGが出てくる」）
     const strictHere = threadsAccountId ? (await import('../shared/accountStyle')).strictAccount(threadsAccountId) : false;
+    // ★自社の店の地元の会話は、町とも体とも関係のない話にしない（12/4 三上様「全然関係のなさすぎる投稿ばかり」）。最後の1回でも通さない
+    if (localTalkTurn && threadsAccountId && localTalkPlanFor(threadsAccountId)?.relevantOnly
+        && offTopicLocalTalk(fullContent, localTalkPlaces(project.area, approvedLocalTerms(project)))) {
+      noteReject('offTopicLocal', userId, threadsAccountId, postingTimeIndex,
+        '- 町とも体とも関係のない話になっている。地元の道・場所・名物・方言を名前を出して聞くか、暮らしの場面の体のこと（寝る向き・座り方・抱っこ・家事の姿勢など）を聞く形にする。',
+        { detail: fullContent.slice(0, 60), gaveUp: lastAttempt });
+      return false;
+    }
     // ★自社アカウント：「〜な方へ」で始める形を作り直す（11/27 金光「浅口市で肩が重いと感じる方へ。」）
     if (strictHere && !localTalkTurn) {
       const first = naturalMain.replace(/\r/g, '').split('\n').map((l) => l.trim()).find(Boolean) ?? '';
@@ -3551,18 +3564,24 @@ export async function processAutoPostGeneration(opts: AutoPostRunOptions = {}): 
             }
             // ★自社アカウント（shared/accountStyle.ts strictAccount・2026-11-26）は、3回で書けなければ
             //   地元への問いかけで2回まで作り直す。それでも書けなければその枠は出さない（保証パス＝承認カードにも回さない）
+            //   ★12/4 三上様「関係のない投稿ばかり」：埋め合わせを地元の会話にすると玉島は半分が雑談になっていた。
+            //   1回目は体の使い方のコツ（回復期間の指示でも認めている形）。2回目は、地元の会話が1日の上限に
+            //   達していなければ地元の会話（町か体に寄せる）、達していればもう一度コツ
             if (!success && !learningTrial && (await import('../shared/accountStyle')).strictAccount(account.id)) {
-              const LOCAL_HINT = '- 店の宣伝・実績・体の悩みの話にしない。地元（食べ物・お店・場所・暮らし）について、地元の人に1つだけ問いかける短い投稿にする。';
+              const TIP_HINT = '- 店の宣伝・実績・予約の話にしない。暮らしの場面（座る・寝る・家事・抱っこ・運転など）で、自宅でできる体の使い方のコツを1つだけ、短く具体的に書く。効果は言い切らない。';
+              const LOCAL_HINT = '- 店の宣伝・実績にしない。地元の道・場所・名物・方言を名前を出して聞くか、暮らしの場面の体のこと（寝る向き・座り方など）を、地元の人に1つだけ問いかける短い投稿にする。';
               for (let k = 1; k <= 2 && !success; k++) {
                 if (await slotAlreadySaved()) { success = true; break; }
-                console.log(`[AutoPost] 自社アカウント：地元への問いかけで作り直し ${k}/2 account=${account.id} slot=${i}`);
+                const recentNow = await db.getRecentAngles(account.id, 12).catch(() => [] as string[]);
+                const useLocal = k === 2 && !localTalkCapped(localTalkPlanFor(account.id), recentNow);
+                console.log(`[AutoPost] 自社アカウント：${useLocal ? '地元への問いかけ' : '体の使い方のコツ'}で作り直し ${k}/2 account=${account.id} slot=${i}`);
                 success = await generateAutoPost(
                   user.id, project, typeIdx, purposeIdx, account.id, i,
                   eff.autoPostRequireApproval, acctHours, eff.postLength,
                   learningAt ?? slotTimeFor(i),
-                  [lastRejectReason.get(rk) ?? '', LOCAL_HINT].filter(Boolean).join('\n'),
+                  [lastRejectReason.get(rk) ?? '', useLocal ? LOCAL_HINT : TIP_HINT].filter(Boolean).join('\n'),
                   true, false,
-                  { forcedAngleId: 'local_talk' },
+                  { forcedAngleId: useLocal ? 'local_talk' : 'pro_tip' },
                 );
               }
               if (!success) {

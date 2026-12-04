@@ -219,8 +219,12 @@ export function pickFreshLocalTopic(pick: number = Math.random()): string {
   return LOCAL_TALK_FRESH_TOPICS[i]!;
 }
 
-export function localTalkNote(opts: { places: readonly string[]; allowEmoji: boolean; recentSeasonFood?: string | null; recentTalks?: readonly string[] | null; focus?: string | null; usedOpeners?: { recent: readonly string[]; frequent: readonly string[] } | null; freshTopicPick?: number }): string {
+export function localTalkNote(opts: { places: readonly string[]; allowEmoji: boolean; recentSeasonFood?: string | null; recentTalks?: readonly string[] | null; focus?: string | null; usedOpeners?: { recent: readonly string[]; frequent: readonly string[] } | null; freshTopicPick?: number; relevantOnly?: boolean }): string {
   const places = opts.places.length ? opts.places.map((p) => `「${p}」`).join('') : '登録の地域';
+  // ★自社の店（relevantOnly・12/4）は、書き出しの重なりを避けるときも「土地と関係のない暮らしの話・地名なし・体の話なし」へ寄せない。
+  //   書き出しを避ける指示だけ残し、話題は寄せ方（focus）に従わせる
+  const usedFrequentAll = (opts.usedOpeners?.frequent ?? []).filter(Boolean);
+  const genericFresh = usedFrequentAll.length > 0 && !opts.relevantOnly;
   const emoji = opts.allowEmoji
     ? '絵文字は「ときどき」。入れない回のほうが多くてよい。入れるなら1〜2個まで（上の「絵文字を1〜3個、毎回」の指示よりこちらを優先）。'
     : '絵文字は使わない。';
@@ -235,7 +239,7 @@ export function localTalkNote(opts: { places: readonly string[]; allowEmoji: boo
   const usedFrequent = (opts.usedOpeners?.frequent ?? []).filter(Boolean);
   const clean = (t: string) => t.replace(/[〇○◯]{2,}/g, '…');
   const avoidUsed = usedRecent.length || usedFrequent.length
-    ? (usedFrequent.length ? `- ★今回の話題は「${pickFreshLocalTopic(opts.freshTopicPick)}」に限る（上の話題の種類より優先）。季節・天気・気温・食べ物・味覚・景色の話にしない。\n- ★このアカウントは、次の頭で始まる書き出しを何度も使っている（${usedFrequent.map((t) => `「${clean(t)}…」`).join('')}）。この頭で始めない。1行目を地名や「〜の人に聞きたいんですけど」から書き出さず、聞きたい物・場面そのものから書き出す。「秋（冬）といえば」でも始めない。\n` : '')
+    ? (usedFrequent.length ? (genericFresh ? `- ★今回の話題は「${pickFreshLocalTopic(opts.freshTopicPick)}」に限る（上の話題の種類より優先）。季節・天気・気温・食べ物・味覚・景色の話にしない。\n` : '') + `- ★このアカウントは、次の頭で始まる書き出しを何度も使っている（${usedFrequent.map((t) => `「${clean(t)}…」`).join('')}）。この頭で始めない。1行目を地名や「〜の人に聞きたいんですけど」から書き出さず、聞きたい物・場面そのものから書き出す。「秋（冬）といえば」でも始めない。\n` : '')
       + (usedRecent.length ? `- ★次の書き出しは、この2か月にもう出した（${usedRecent.map((t) => `「${clean(t)}」`).join('')}）。同じ書き出し・同じ問いをもう一度書かない。言い換えただけの形も不可。聞くことそのものを変える。\n` : '')
     : '';
   return `
@@ -245,7 +249,7 @@ export function localTalkNote(opts: { places: readonly string[]; allowEmoji: boo
 （実測：このアプリのお店で、店主が手で書いた「地元の人への小さな問いかけ」はAIの投稿より桁違いに見られ、返信も多く付いた。）
 - 話題は次のどれか1つ：地元の食べ物・名物／地元の身近な場所や景色（川・海・駅・通り・公園など）／この季節の地元のこと／方言・言い方の違い／暮らしのあるある（家事・仕事・寝るとき・運転など、だれにでもあるちょっとした場面）。
 - ★実測（2026-12-04・全アカウントの地元の会話540本）：よく見られたのは「この土地の人にしか答えられない具体的な話」。運転・道（普段の3.4倍）／場所・景色（2.8倍）／食べ物・名物（2.5倍）／方言・言い方（1万回以上見られた投稿の多くがこれ）。天気・季節のあいさつ（1.3倍）と、どの町でも言える暮らしの話（0.9倍）は伸びない。迷ったら、方言・道・食べ物・場所から1つ選び、物の名前を1つ入れて聞く。
-${avoidFood}${avoidSame}${avoidUsed}${opts.focus ? `- ★このお店の「地元の会話」の寄せ方（上の話題の種類より優先）：${opts.focus}\n` : ''}${usedFrequent.length ? `- ★今回の話題は土地と関係のない暮らしの話なので、地名（${places}）は1つも書かない。「（地名）で、」「（地名）でタオルを干すとき」「（地名）でも〜な人」「（地名）の人に聞きたいです」のように地名を付け足さない。「笑」は付けない。体の不調（腰が重い・肩がこる など）の話にしない。` : `- 地名（${places}のどれか）は、話の中身として自然なときだけ1回入れる。「（県名）、秋の夜長に何してます？」のように地名を頭に付け足すだけの形はしない。地元の食べ物・場所の名前そのものが地名になっていればそれで十分（10/26 三上様「地域名を無理やり入れて不自然」）。`}
+${avoidFood}${avoidSame}${avoidUsed}${opts.focus ? `- ★このお店の「地元の会話」の寄せ方（上の話題の種類より優先）：${opts.focus}\n` : ''}${genericFresh ? `- ★今回の話題は土地と関係のない暮らしの話なので、地名（${places}）は1つも書かない。「（地名）で、」「（地名）でタオルを干すとき」「（地名）でも〜な人」「（地名）の人に聞きたいです」のように地名を付け足さない。「笑」は付けない。体の不調（腰が重い・肩がこる など）の話にしない。` : `- 地名（${places}のどれか）は、話の中身として自然なときだけ1回入れる。「（県名）、秋の夜長に何してます？」のように地名を頭に付け足すだけの形はしない。地元の食べ物・場所の名前そのものが地名になっていればそれで十分（10/26 三上様「地域名を無理やり入れて不自然」）。`}
 - 1文目を「（地名）も冷え込んできましたね」「（地名）もすっかり冬ですね」「（地名）の冬は寒いですね」のような、地名＋季節・天気のあいさつにしない（どの町でも言える文になる）。聞きたい物・場所・言い方そのものから書き出す。
 - 最後は、地元の人が一言で答えられる具体的な小さな質問で終える（形の例：「〜派ですか？」「〜って言います？」「〜ですかね？」「〜教えてください」）。
 - 長さは${LOCAL_TALK.targetMin}〜${LOCAL_TALK.targetMax}字（長くても80字）。1〜3行。説明・理由・オチ・締めの挨拶は足さない。
@@ -257,7 +261,7 @@ ${avoidFood}${avoidSame}${avoidUsed}${opts.focus ? `- ★このお店の「地�
 - 書き手自身や家族の体験・過去は作らない（「うちの子が」「昔の私は」「私だけ？」など）。自分が最近したことの報告（「ついにコタツ出しちゃいました」「〜食べてきました」「〜行ってきました」）も作らない。自分の話はせず、相手に聞くだけにする。
 - 「〇〇」「○○」のような伏せ字・空欄は一切書かない（「私はやっぱり〇〇かな」「やっぱり〇〇！」は使えない）。名前を知らないものは、名前を出さずに質問だけで終える。「私はやっぱり、あの懐かしいメロディですね」「私はあの角を曲がる時ですね」のように、「あの〜」「例の〜」と名前を伏せた自分の答えも書かない。「やっぱりアレですよね」「あの甘い香り」「あのカーブ」のように、名前を言わずにぼかす言い方もしない（読む人には何のことか分からない）。
 - 「〜いませんか？」「〜と思いませんか？」「〜ですよね？」の形は使わない。「〜とは？」「何でしょう？」のように答えを伏せて終えない。
-${usedFrequent.length ? '- 形の参考（言い回し・話題はそのまま使わない）：「朝起きて最初に飲むもの、お茶派ですか？コーヒー派ですか？」／「待ち合わせ、何分前に着くようにしてますか？」' : '- 形の参考（言い回し・話題はそのまま使わない。この地域の話に置きかえる）：「（地名）の（食べ物）、（季節）でも食べる派ですか？笑」／「（地名）の人に聞きたいんですけど、（方言の言い方）って言います？」／「（だれにでもある場面）の人ー！ （ちょっとした体のこと）になってません？」'}`;
+${genericFresh ? '- 形の参考（言い回し・話題はそのまま使わない）：「朝起きて最初に飲むもの、お茶派ですか？コーヒー派ですか？」／「待ち合わせ、何分前に着くようにしてますか？」' : '- 形の参考（言い回し・話題はそのまま使わない。この地域の話に置きかえる）：「（地名）の（食べ物）、（季節）でも食べる派ですか？笑」／「（地名）の人に聞きたいんですけど、（方言の言い方）って言います？」／「（だれにでもある場面）の人ー！ （ちょっとした体のこと）になってません？」'}`;
 }
 
 /**
@@ -409,7 +413,36 @@ export function localTalkOptedOutByRules(rules: readonly string[] | null | undef
  *  - focus：その回の指示に足す寄せ方（localTalkNote）。
  *  止めるときはこの表から消す（地元の会話そのものを止めるのは optOutUserIds・ご本人の決まり「地元の投稿はいらない」）。
  */
-export const LOCAL_TALK_ACCOUNT_PLAN: Readonly<Record<number, { everyN: number; focus: string }>> = {
+export interface LocalTalkPlan {
+  everyN: number;
+  focus: string;
+  /** true：直近 everyN-1 本に地元の会話があれば、重みの選択でも選ばない（everyN 本に1本まで） */
+  capped?: boolean;
+  /** true：町とも体とも関係のない「どこでも言える暮らしの話」にしない（自社の店・12/4） */
+  relevantOnly?: boolean;
+}
+
+/**
+ * 自社の店（Moveact）の地元の会話の寄せ方（2026-12-04 三上様「全然関係のなさすぎる投稿ばかり。エリアも関係ない。集客につながらない」）。
+ * 実測：玉島は直近14日43本中22本が地元の会話で、「目玉焼き」「ラジオ」「洗濯物の畳み方」など町とも体とも関係ない話・地名なしが並んだ
+ * （同じ書き出しを避ける 11/29 の直しが「土地と関係のない暮らしの話・地名なし・体の話なし」へ寄せていた）。
+ * 守る決まり：12/3 場面に地名を付け足さない／10/26 地名を無理に入れない／地元の会話では宣伝・効果・施術を書かない／
+ * 玉島の回復期間（〜12/07）の宣伝の文なし。
+ */
+const MOVEACT_LOCAL_FOCUS =
+  '体の店の「地元の会話」は、次の2つのどちらかだけにする。'
+  + '(1) この町の人にしか答えられない話：地元の道・場所・名物・方言（物や場所の名前を1つ入れて聞く）。'
+  + '(2) だれにでもある暮らしの場面の体のこと（寝る向き・枕・座り方・抱っこ・家事や運転のときの姿勢・靴 など）を聞く。'
+  + '目玉焼きの味付け・朝の飲み物・ラジオと音楽・洗濯物の畳み方・大掃除・手みやげのような、町とも体とも関係のない話はしない。'
+  + '(1)では、場所・名物・言い方の名前そのものを話の主役にする（地名を頭に付け足すだけにしない）。'
+  + '(2)では地名を1つも書かない（体の話に地名を付けると不自然＝12/3 三上様）。良くなる・効果・施術・お店の話もしない（聞くだけで終える）。'
+  + '形の参考（言い回しはそのまま使わない）：「寝るとき横向き派の人、朝どっちの肩が固まってます？」／「（地元の名物の名前）、家ではどうやって食べてます？」';
+
+export const LOCAL_TALK_ACCOUNT_PLAN: Readonly<Record<number, LocalTalkPlan>> = {
+  // 玉島（1日5本）：5本に1本＝1日1本まで
+  10: { everyN: 5, focus: MOVEACT_LOCAL_FOCUS, capped: true, relevantOnly: true },
+  // 金光（1日10本）：10本に1本＝1日1本まで
+  12: { everyN: 10, focus: MOVEACT_LOCAL_FOCUS, capped: true, relevantOnly: true },
   25: {
     everyN: 3,
     focus:
@@ -423,8 +456,31 @@ export const LOCAL_TALK_ACCOUNT_PLAN: Readonly<Record<number, { everyN: number; 
   //   止め方は optOutUserIds（下）と、アカウントの書き方の決まり「地元の投稿はいらない」。
 };
 
-export function localTalkPlanFor(accountId: number | null | undefined): { everyN: number; focus: string } | null {
+export function localTalkPlanFor(accountId: number | null | undefined): LocalTalkPlan | null {
   return accountId != null ? LOCAL_TALK_ACCOUNT_PLAN[Number(accountId)] ?? null : null;
+}
+
+/** 上限のあるアカウントで、直近 everyN-1 本にもう地元の会話がある（＝今回は選ばない） */
+export function localTalkCapped(plan: LocalTalkPlan | null | undefined, recentAngles: readonly string[] | null | undefined): boolean {
+  if (!plan?.capped || !(plan.everyN >= 2)) return false;
+  return (recentAngles ?? []).slice(0, plan.everyN - 1).includes(LOCAL_TALK_ANGLE_ID);
+}
+
+const BODY_WORDS = /(肩|腰|首|背中|背筋|姿勢|猫背|寝る|寝方|寝返り|寝相|寝つき|枕|座り|座る|座って|立ち仕事|抱っこ|膝|ひざ|足|脚|かかと|靴|体|からだ|カラダ|ストレッチ|歩き|歩く|太もも|お尻|ふくらはぎ|手首|腕|階段|骨盤|産後|こり|凝り|むくみ|冷え)/;
+
+/**
+ * 自社の店の地元の会話が、町とも体とも関係のない話になっていないか（true＝関係がない・作り直し）。
+ * 地名（登録の地域・地元の言葉）か、体の言葉が1つでもあれば関係あり。
+ */
+/** 体の話か（自社の店の地元の会話で、地名を付けてはいけない側の話） */
+export function bodyTalk(text: string): boolean {
+  return BODY_WORDS.test(String(text ?? ""));
+}
+
+export function offTopicLocalTalk(text: string, places: readonly string[]): boolean {
+  const t = String(text ?? "");
+  if (BODY_WORDS.test(t)) return false;
+  return !places.some((p) => p && t.includes(p));
 }
 
 /** 入れ方を決めてあるアカウントで、次の1本を地元の会話にするか（recentAngles は新しい順） */
