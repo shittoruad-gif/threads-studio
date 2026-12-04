@@ -18,6 +18,8 @@ for (let i = 0; i < 30; i++) {
     ?? items.find(a => !/やめる|中断|担当者|メニュー/.test(a.label) && (a.type === 'postback' || a.type === 'message'));
   if (!ok) { console.log('END（押すボタンなし）'); break; }
   if (/やっぱり/.test(ok.label)) { console.log('END（登録まで完了）'); break; }
+  // 12/4〜 設定の終わりの先頭ボタンが「パソコン用リンクをメールで」になり、押し続けると連携の案内を往復するため、ここで止める
+  if (/設定が終わりました/.test(text)) { console.log('END（設定の完了まで到達）'); break; }
   console.log(`   → 押す「${ok.label}」 ${ok.type} ${ok.data ?? ok.text}`);
   r = ok.type === 'postback' ? await handlePostback(U, ok.data) : await handleFreeText(U, ok.text);
 }

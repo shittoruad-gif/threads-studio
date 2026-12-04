@@ -154,6 +154,8 @@ describe("自動の答えの約束文の検査（shared/supportAnswerGuard.ts）
     "こちらで登録しておきます。",
     "承知しました。担当者より改めてご連絡いたします。",
     "スタッフが設定を変更します。",
+    // 2026-12-04 #79：主語が無くても「拝見して確認いたします」はこちらの約束
+    "さっそく、お客様のThreadsのプロフィールを拝見してピン留めが完了しているか確認いたします。",
   ];
   const OK = [
     "LINEのメニューから「設定」を選び、NGワードをご登録いただけます。",
@@ -162,6 +164,7 @@ describe("自動の答えの約束文の検査（shared/supportAnswerGuard.ts）
     "担当者にお問い合わせください。",
     "プロプランでは、1日3回まで自動投稿が可能です。",
     "この内容は「お店の情報」に登録できます。",
+    "送っていただいた文章を拝見しました。",
   ];
   for (const t of PROMISES) it(`約束と見る：${t.slice(0, 24)}`, () => expect(hasUnkeptPromise(t)).toBe(true));
   for (const t of OK) it(`約束と見ない：${t.slice(0, 24)}`, () => expect(hasUnkeptPromise(t)).toBe(false));
