@@ -17,3 +17,20 @@ describe("Threads連携の手順書（画像）", () => {
     expect(CONNECT_GUIDE_IMAGE_URLS[1]).toContain("guide-2");
   });
 });
+
+import { guideImagesForStep, pinGuideImages, profileGuideImages, PASSWORD_HELP_BUTTON, PASSWORD_HELP_TEXT } from "./connectGuide";
+describe("工程ごとの手順書", () => {
+  it("連携・ピン留め・自己紹介の工程に合う画像を返し、それ以外は付けない", () => {
+    expect(guideImagesForStep("no_account")).toHaveLength(2);
+    expect(guideImagesForStep("pin_not_confirmed")).toEqual(pinGuideImages());
+    expect(guideImagesForStep("acct_pin:12")).toEqual(pinGuideImages());
+    expect(guideImagesForStep("profile_bio:5")).toEqual(profileGuideImages());
+    expect(guideImagesForStep("acct_pinned:12")).toEqual([]); // 固定投稿を「作る」工程には付けない
+    expect(guideImagesForStep("no_project")).toEqual([]);
+  });
+  it("パスワードの案内：ボタンは20字以内・作り直しの道筋が入っている", () => {
+    expect(PASSWORD_HELP_BUTTON.label.length).toBeLessThanOrEqual(20);
+    expect(PASSWORD_HELP_TEXT).toContain("パスワードを忘れた場合");
+    expect(PASSWORD_HELP_TEXT).toContain("Instagram");
+  });
+});

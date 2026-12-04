@@ -15,7 +15,7 @@
 import { sql } from "drizzle-orm";
 import * as db from "./db";
 import { detectNextAction, getSetupSteps } from "./nextAction";
-import { connectGuideImages } from "./connectGuide";
+import { guideImagesForStep } from "./connectGuide";
 import {
   OPS_IGNORE_USER_IDS, FOLLOWUP_AUTO_SKIP_USER_IDS, REPROPOSE_DAYS, TODO_GRACE_DAYS, SILENT_DAYS, AUTO_SEND_MAX_PER_STEP, autoSendDecision, autoSendMax, adminCard, decideStall, draftMessage, needsInternalFixOnly, internalNote,
   type SilentCause,
@@ -180,7 +180,7 @@ async function deliverToCustomer(userId: number, reason: string, text: string): 
     const action = await detectNextAction(userId).catch(() => null);
     if (!action) return { ok: 0, why: "すでに次の工程に進まれている" };
     buttons = (action.buttons ?? []).slice(0, 3);
-    if (action.key === "no_account") guide = connectGuideImages();
+    guide = guideImagesForStep(action.key);
   } else {
     buttons = [
       { label: "今日の投稿", data: "m=posts" },

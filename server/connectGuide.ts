@@ -18,3 +18,41 @@ export const CONNECT_GUIDE_IMAGE_URLS = [
 export function connectGuideImages(): Array<{ type: "image"; originalContentUrl: string; previewImageUrl: string }> {
   return CONNECT_GUIDE_IMAGE_URLS.map((u) => ({ type: "image" as const, originalContentUrl: u, previewImageUrl: u }));
 }
+
+const IMG_BASE = "https://shittoruad-gif.github.io/shittoru-service-docs/img/";
+export const PIN_GUIDE_IMAGE_URL = `${IMG_BASE}threads-pin-guide.png`;
+export const PROFILE_GUIDE_IMAGE_URL = `${IMG_BASE}threads-profile-guide.png`;
+
+function img(u: string) {
+  return { type: "image" as const, originalContentUrl: u, previewImageUrl: u };
+}
+/** 固定投稿のピン留めの手順書（実画面・1枚）。ピン留めをお願いする最初の場面で文の前に付ける（2026-12-04） */
+export function pinGuideImages() { return [img(PIN_GUIDE_IMAGE_URL)]; }
+/** プロフィール文（自己紹介）の入れ方（実画面・1枚）。自己紹介の文を送る場面で文の前に付ける（2026-12-04） */
+export function profileGuideImages() { return [img(PROFILE_GUIDE_IMAGE_URL)]; }
+
+/** 週ごとのフォローなどで、次の工程に合う手順書（無ければ空） */
+export function guideImagesForStep(key: string | null | undefined) {
+  const k = String(key ?? "");
+  if (k === "no_account") return connectGuideImages();
+  if (k === "pin_not_confirmed" || k.startsWith("acct_pin:")) return pinGuideImages();
+  if (k.startsWith("profile_bio")) return profileGuideImages();
+  return [];
+}
+
+/**
+ * パスワードが分からない方への案内（2026-12-04 三上様：パスワードを忘れていて、ログインに何回も失敗し、
+ * パスワードの間違いだと気づかずに最初の画面に戻ってしまう方が多い。分かったらちゃんとログインできた）。
+ * threads.com/login に「パスワードを忘れた場合」があることは実画面で確認済み。
+ */
+export const PASSWORD_HELP_BUTTON = { label: "パスワードが分からない", data: "m=pwhelp" } as const;
+export const PASSWORD_HELP_TEXT =
+  "Threadsのパスワードは、お店のInstagramと同じです。\n\n" +
+  "【分からないときの作り直し方（パソコンで約3分）】\n" +
+  "1. パソコンで threads.com/login を開く\n" +
+  "2. 「パスワードを忘れた場合」を押す\n" +
+  "3. お店のInstagramのユーザーネーム（またはInstagramに登録したメール・電話番号）を入れる\n" +
+  "4. 届いたメールかSMSのリンクから、新しいパスワードを作る\n" +
+  "5. 新しいパスワードで threads.com にログインできたら準備完了です\n\n" +
+  "※ ログインで「パスワードが違います」と出たまま連携に進むと、最初の画面に戻ってしまいます。先にログインできることを確かめてから「アカウント連携」へお進みください。\n" +
+  "※ メールもSMSも届かない（昔のスタッフのメールで登録した等）ときは、このトークでお知らせください。";

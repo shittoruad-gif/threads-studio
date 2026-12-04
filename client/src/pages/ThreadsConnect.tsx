@@ -1358,7 +1358,9 @@ function CameBackBox({ tries, device, onRetry }: { tries: number; device: 'andro
       {!many ? (
         <>
           <p className="font-bold text-base sm:text-lg">{t('Threadsから、連携されないまま戻ってきました')}</p>
-          <p className="text-sm mt-2 leading-relaxed">{t('Threadsのログインのあと、Threadsのホーム（おすすめの投稿）が開いてしまうことがあります。ログインはもう済んでいるので、もう一度押すと、今度は青いボタン（「〇〇として続行」）の画面が出ます。')}</p>
+          <p className="text-sm mt-2 leading-relaxed font-bold">{t('いちばん多い原因は、Threadsのログインでパスワードが違っていることです。')}</p>
+          <p className="text-sm mt-1 leading-relaxed">{t('ログインの画面で「パスワードが違います」と赤い字が出ていなかったか、思い出してください。Threadsのパスワードは、お店のInstagramと同じです。分からないときは、新しいタブで threads.com/login を開き「パスワードを忘れた場合」から作り直し、ログインできてからもう一度押してください。')}</p>
+          <p className="text-sm mt-2 leading-relaxed">{t('ログインできていたのに戻ってきた場合は、Threadsのホームが開いてしまっただけです。もう一度押すと、今度は青いボタン（「〇〇として続行」）の画面が出ます。')}</p>
           {device !== 'pc' && <p className="text-sm mt-2 leading-relaxed font-bold">{t('スマホではThreadsアプリが割り込んで戻ってしまいやすいです。できればパソコンでお試しください。')}</p>}
           <Button className="w-full sm:w-auto mt-4 bg-emerald-600 hover:bg-emerald-700 text-white py-5 text-base" onClick={onRetry}>{t('もう一度連携する')}</Button>
         </>

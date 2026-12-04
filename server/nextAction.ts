@@ -395,8 +395,9 @@ export async function detectNextAction(userId: number): Promise<NextAction | nul
         "次にやることが1つあります。\n\n" +
         "まだThreadsのアカウントとつながっていないため、投稿を公開できません。\n" +
         "連携は【パソコン】で行います（スマホではThreadsアプリが割り込んで止まりやすいため）。\n" +
-        "下の「パソコン用リンクをメールで」を押すと、登録のメールに連携のリンクが届きます。パソコンでそのメールを開いてください。",
-      buttons: [{ label: "パソコン用リンクをメールで", data: "m=connectmail" }, { label: "アカウント連携", data: "m=connect" }],
+        "下の「パソコン用リンクをメールで」を押すと、登録のメールに連携のリンクが届きます。パソコンでそのメールを開いてください。\n" +
+        "先に、お店のInstagramのパスワードが分かるか確かめてください（Threadsも同じです）。",
+      buttons: [{ label: "パソコン用リンクをメールで", data: "m=connectmail" }, { label: "アカウント連携", data: "m=connect" }, { label: "パスワードが分からない", data: "m=pwhelp" }],
     };
   }
 

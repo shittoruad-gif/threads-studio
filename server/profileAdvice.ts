@@ -106,7 +106,13 @@ export async function nudgeAfterConnect(userId: number, username: string): Promi
         "プロフィールを点検したところ、整えると見つけてもらいやすくなる点がありましたので、貼るだけの文章と一緒にお送りします。" },
       ...buildProfileAdviceMessages(r),
     ];
-    for (const to of targets) await pushMessages(to, msgs.slice(0, 5));
+    // ★自己紹介の文を初めて送る場面なので、入れ方の手順書（画像）を先に送る（2026-12-04）。
+    //   1回の送信は5通までなので、画像は別の送信で前に出す
+    const { profileGuideImages } = await import("./connectGuide");
+    for (const to of targets) {
+      if (!r.needsSetup) await pushMessages(to, profileGuideImages());
+      await pushMessages(to, msgs.slice(0, 5));
+    }
     console.log(`[ProfileAdvice] 連携直後の提案を送信 user=${userId} @${r.username}`);
   } catch (e) {
     console.error(`[ProfileAdvice] 連携直後の提案に失敗 user=${userId}:`, e);

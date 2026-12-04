@@ -7,7 +7,7 @@
  */
 import * as db from "./db";
 import { tryDocsBind } from "./docsBind";
-import { connectGuideImages } from "./connectGuide";
+import { connectGuideImages, pinGuideImages, profileGuideImages, PASSWORD_HELP_BUTTON, PASSWORD_HELP_TEXT } from "./connectGuide";
 import { CONNECT_MAIL_BUTTON } from "./connectMail";
 import { parseOwnerRuleMessage, parseOwnerRules, addOwnerRule, removeOwnerRule, OWNER_RULES } from "../shared/ownerRules";
 import { buildPostCards, textWithQuick, textWithChoices, parsePostback, fmtJst, REWRITE_KINDS, MENU_ITEMS, announceGuideText, wantsAnnounce, HELP_TOPICS, helpQuick, settingsQuick, settingsSummary, shouldClearPendingInput, planUpgradeExitText } from "./lineChat";
@@ -562,7 +562,8 @@ async function repliesForConnect(userId: number): Promise<unknown[]> {
           "上限に達しているため、追加するには不要なアカウントの連携を解除するか、上位プランへの変更が必要です。"
         : (active.length === 0 ? "上の画像が、連携の手順です（パソコンで約3分）。\n\n" : "") +
           "★連携は【パソコン】で行ってください。スマホではThreadsアプリが割り込み、止まりやすいです。\n" +
-          "スマホでこのトークを見ている方は、下の「パソコン用リンクをメールで」を押すと、登録のメールに同じリンクが届きます。パソコンでそのメールを開いてください。\n\n" +
+          "スマホでこのトークを見ている方は、下の「パソコン用リンクをメールで」を押すと、登録のメールに同じリンクが届きます。パソコンでそのメールを開いてください。\n" +
+          "★先に、お店のInstagramのパスワードが分かるか確かめてください（Threadsも同じです）。分からなければ下の「パスワードが分からない」へ。\n\n" +
           "Threadsアカウントを追加します。下のリンクを開くと、画面のいちばん上に追加のボタンが出ます。\n" +
           `${base}/threads-connect?add=1&openExternalBrowser=1&from=line\n\n` +
           "【やること】\n" +
@@ -574,7 +575,7 @@ async function repliesForConnect(userId: number): Promise<unknown[]> {
           "※ このリンクは、SafariやChromeなどいつものブラウザで自動的に開きます。LINEの中で開いてしまった場合は、画面右下の「…」から「他のブラウザで開く」を選んでください。\n" +
           "※ 追加したいアカウントでThreadsにログインした状態で開くと、そのアカウントがつながります。\n" +
           "※ 連携が終わったら、画面の「LINEに戻る」からこのトークへ戻れます。",
-      full ? MENU_HINT : [CONNECT_MAIL_BUTTON, ...MENU_HINT],
+      full ? MENU_HINT : [CONNECT_MAIL_BUTTON, PASSWORD_HELP_BUTTON, ...MENU_HINT],
     )];
   } catch {
     return [textWithQuick(
@@ -1194,8 +1195,9 @@ async function advanceCounseling(userId: number, lineUserId: string, st: Counsel
             "ありがとうございます。これで投稿づくりの材料がそろいました。\n" +
             "あとはThreadsのアカウントをつなぐだけで、翌朝から投稿が届きます。\n\n" +
             "連携は【パソコン】で行います（スマホではThreadsアプリが割り込んで止まりやすいため）。下の「パソコン用リンクをメールで」を押すと、登録のメールに連携のリンクが届きます。パソコンでそのメールを開き、上の画像の手順で進めてください。\n" +
-            "いまパソコンでこのトークを見ている方は「アカウント連携」からどうぞ。",
-            [CONNECT_MAIL_BUTTON, { label: "アカウント連携", data: "m=connect" }, ...MENU_HINT],
+            "いまパソコンでこのトークを見ている方は「アカウント連携」からどうぞ。\n\n" +
+            "★先に、お店のInstagramのパスワードが分かるか確かめてください（Threadsも同じパスワードです）。分からないまま進むと、ログインに失敗して最初の画面に戻ってしまいます。",
+            [CONNECT_MAIL_BUTTON, { label: "アカウント連携", data: "m=connect" }, PASSWORD_HELP_BUTTON, ...MENU_HINT],
           )];
         }
       }
@@ -1295,8 +1297,9 @@ async function saveCounselingFromChat(userId: number, lineUserId: string, st: Co
       "次にやることが1つあります。\n" +
       "まだThreadsのアカウントとつながっていないため、このままでは投稿ができません。\n" +
       "連携は【パソコン】で行います（スマホではThreadsアプリが割り込んで止まりやすいため）。下の「パソコン用リンクをメールで」を押すと、登録のメールに連携のリンクが届きます。パソコンでそのメールを開き、上の画像の手順で進めてください。\n" +
-      "いまパソコンでこのトークを見ている方は「アカウント連携」からどうぞ。",
-      [CONNECT_MAIL_BUTTON, { label: "アカウント連携", data: "m=connect" }, ...MENU_HINT],
+      "いまパソコンでこのトークを見ている方は「アカウント連携」からどうぞ。\n\n" +
+      "★先に、お店のInstagramのパスワードが分かるか確かめてください（Threadsも同じパスワードです）。分からないまま進むと、ログインに失敗して最初の画面に戻ってしまいます。",
+      [CONNECT_MAIL_BUTTON, { label: "アカウント連携", data: "m=connect" }, PASSWORD_HELP_BUTTON, ...MENU_HINT],
     )];
   }
   if (maxPerDay <= 0) {
@@ -1491,6 +1494,8 @@ export async function handlePostback(lineUserId: string, data: string): Promise<
   if (q.m === "stats") return repliesForStats(user.id);
   if (q.m === "profile") return repliesForProfile(user.id);
   if (q.m === "connect") return repliesForConnect(user.id);
+  // ★パスワードが分からない方へ：作り直し方（2026-12-04）
+  if (q.m === "pwhelp") return [textWithQuick(PASSWORD_HELP_TEXT, [CONNECT_MAIL_BUTTON, { label: "アカウント連携", data: "m=connect" }, { label: "担当者に聞く", data: "m=staff" }, ...MENU_HINT])];
   // ★連携のリンクを登録のメールに送る（スマホで見ている方が、パソコンで開けるように・2026-12-04）
   if (q.m === "connectmail") {
     const { sendConnectLinkMail } = await import("./connectMail");
@@ -1536,6 +1541,8 @@ export async function handlePostback(lineUserId: string, data: string): Promise<
     const r = await buildProfileAdviceForAccount(user.id, Number(acct.id));
     if (!r) return [textWithQuick("プロフィールを読み取れませんでした。少し時間をおいてお試しください。", MENU_HINT)];
     const msgs = buildProfileAdviceMessages(r) as any[];
+    // ★自己紹介の文を送る場面なので、入れ方の手順書（画像）を先頭に付ける（2026-12-04）。返信は5通まで
+    if (!r.needsSetup && msgs.length <= 4) msgs.unshift(...profileGuideImages());
     const last = msgs[msgs.length - 1];
     msgs[msgs.length - 1] = textWithQuick(last.text, r.needsSetup
       ? [{ label: "はじめの設定", data: "m=setup" }, ...MENU_HINT]
@@ -2016,7 +2023,8 @@ export async function handlePostback(lineUserId: string, data: string): Promise<
   if (q.n === "pinhow") {
     const { pinGuideText } = await import("@shared/pinGuide");
     const a = q.a ? `&a=${q.a}` : "";
-    return [textWithQuick(
+    return [...pinGuideImages(), textWithQuick(
+      "上の画像が、ピン留めの手順です（約1分）。\n\n" +
       pinGuideText() + "\n\n終わったら、下の「ピン留めしました」を押してください。",
       [{ label: "ピン留めしました", data: `n=pinned${a}` }, ...MENU_HINT],
     )];
@@ -2313,6 +2321,8 @@ export async function handlePostback(lineUserId: string, data: string): Promise<
       const acctLabel = pinAcct ? await accountLabel(user.id, pinAcct) : "";
       return [
         textWithQuick(done + "\n\n間違えて押した場合は「取り消す」で元に戻せます。", undo),
+        // ★ピン留めをお願いする最初の場面なので、手順書の画像を文の前に付ける（2026-12-04）
+        ...pinGuideImages(),
         textWithQuick(
           // ★acctLabel は「@name の」という形なので、必ず後ろに名詞を置く。
           //   「@name の公開されたら」という壊れた日本語になっていた。
@@ -2374,6 +2384,8 @@ export async function handlePostback(lineUserId: string, data: string): Promise<
         } catch { needPinGuide = false; }
         if (!needPinGuide) continue;
         const acctLabel = acct ? await accountLabel(user.id, acct) : "";
+        // 返信は5通までなので、入りきるときだけ手順書の画像を前に付ける（文が切れないように）
+        if (out.length <= 2) out.push(...pinGuideImages());
         out.push(textWithQuick(
           `${acctLabel}固定投稿も含まれています。公開されたら、最後にひとつだけお願いします。\n\n` +
           pinGuideText({ withPublishSteps: false }) +
