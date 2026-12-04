@@ -28,6 +28,7 @@ import PageGuide from '@/components/PageGuide';
 import { useEffect, useState, useRef } from 'react';
 import { isPhoneLike, CONNECT_PAGE_URL } from '@shared/mobileOAuth';
 import { connectDeviceOf, type ConnectIntent } from '@shared/connectCheck';
+import { explainConnectError, type ConnectErrorView } from '@shared/connectError';
 import { WantedAccountDialog, ConnectMismatchDialog, type PendingConnectView } from '@/components/ConnectCheckDialogs';
 
 /** LINEから来られたことを、OAuthの往復をまたいで覚えておくための印 */
@@ -56,6 +57,8 @@ export default function ThreadsConnect() {
   const [oauthCode, setOauthCode] = useState<string | null>(null);
   const callbackProcessed = useRef(false);
   const [isProcessingCallback, setIsProcessingCallback] = useState(false);
+  // 連携に失敗したときの案内（消えてしまう小さな表示ではなく、画面の上に残す）
+  const [connectError, setConnectError] = useState<ConnectErrorView | null>(null);
   const [disconnectTargetId, setDisconnectTargetId] = useState<number | null>(null);
 
   // Step 1: Extract OAuth code from URL on mount (before any redirects)
@@ -66,15 +69,14 @@ export default function ThreadsConnect() {
     const error = urlObj.searchParams.get('error');
     
     if (error) {
-      if (error === 'access_denied') {
-        toast.error(t("Threadsの認証がキャンセルされました"));
-      } else {
-        toast.error(`${t('認証エラー')}: ${error}`);
-      }
+      // ★英語の生のエラーは出さず、何をすればよいかを画面に残す（shared/connectError.ts）
+      const v = explainConnectError(`${error} ${urlObj.searchParams.get('error_reason') ?? ''} ${urlObj.searchParams.get('error_description') ?? ''}`);
+      setConnectError(v);
+      toast.error(t(v.title));
       window.history.replaceState({}, '', window.location.pathname);
       return;
     }
-    
+
     if (code) {
       // Remove Threads' #_ suffix if present
       code = code.replace(/#_$/, '');
@@ -183,6 +185,7 @@ export default function ThreadsConnect() {
   const handleCallback = trpc.threads.handleCallback.useMutation({
     onSuccess: (data) => {
       setIsProcessingCallback(false);
+      setConnectError(null);
       try { localStorage.removeItem(OAUTH_INTENT_KEY); } catch { /* 消せなくても30分で使わなくなる */ }
       // ★つなぎたいアカウントと違った：保存していないので、ご本人に選んでいただく
       if ((data as any).needsConfirm) {
@@ -216,7 +219,10 @@ export default function ThreadsConnect() {
       callbackProcessed.current = false;
       userIntentRef.current = null;
       try { localStorage.removeItem(FROM_LINE_KEY); } catch { /* 消せなくても支障はない */ }
-      toast.error(`${t('連携エラー')}: ${error.message}`);
+      const v = explainConnectError(error.message);
+      setConnectError(v);
+      toast.error(t(v.title));
+      window.scrollTo(0, 0);
     },
   });
 
@@ -404,6 +410,23 @@ export default function ThreadsConnect() {
 
   return (
     <div className="max-w-4xl mx-auto">
+      {/* ★連携に失敗したときの案内（何が起きたか・次に何をすればよいか）。2026-12-04 */}
+      {connectError && !justConnected && (
+        <div role="alert" className="bg-red-50 border-2 border-red-300 rounded-xl p-5 mb-6">
+          <p className="text-red-900 font-bold text-base sm:text-lg flex items-center gap-2">
+            <AlertCircle className="w-5 h-5 shrink-0" />{t(connectError.title)}
+          </p>
+          <p className="text-red-900 text-sm mt-2 leading-relaxed">{t(connectError.action)}</p>
+          {connectError.kind !== 'our_side' && connectError.kind !== 'limit' && maxAccounts !== 0 && (
+            <Button
+              className="w-full sm:w-auto mt-4 bg-emerald-600 hover:bg-emerald-700 text-white py-5 text-base"
+              onClick={() => { setConnectError(null); startOAuth((accounts?.length || 0) > 0 ? 'switch' : 'reconnect'); }}
+            >
+              {t('もう一度連携する')}
+            </Button>
+          )}
+        </div>
+      )}
       {/* ★「アカウントを追加」目的で来た方に、開いてすぐ押せるボタンを最上部に出す。
           （LINEのリンク ?add=1／?from=line から来たときだけ。通常の画面は変えない） */}
       {wantsAdd && !justConnected && (

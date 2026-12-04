@@ -16,6 +16,12 @@ export default function Login() {
   const [, setLocation] = useLocation();
   const searchParams = useSearch();
   const registered = searchParams.includes('registered=true');
+  // ★Threadsで「続行」を押したあと、ログインが切れていてここへ来た方（戻り先に連携の番号が付いている）。
+  //   何も書かないと「連携が失敗した」と思われて止まるので、あと1歩だと伝える（2026-12-04）
+  const resumingThreadsConnect = (() => {
+    const r = new URLSearchParams(searchParams).get('redirect') || '';
+    return r.startsWith('/threads-connect') && /[?&]code=/.test(r);
+  })();
 
   // ★登録の直後は、いま登録したメールを入れておく（Register.tsx が sessionStorage に置く。読んだら消す）
   const [email, setEmail] = useState(() => {
@@ -123,6 +129,14 @@ export default function Login() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          {resumingThreadsConnect && (
+            <div role="status" className="rounded-lg border-2 border-amber-300 bg-amber-50 p-4 text-amber-900">
+              <p className="font-bold">{t('Threadsでの許可は済みました。あと1歩です')}</p>
+              <p className="text-sm mt-1 leading-relaxed">
+                {t('ログインすると、そのまま連携が終わります。数分以内にログインしてください。時間がたったときは、ログインしてから「Threadsと連携する」をもう一度押してください。')}
+              </p>
+            </div>
+          )}
           {/* 審査用の英語UIモード切替。日本語UIのまま撮る場合は不要だが、Metaの
               スクリーンキャストのベストプラクティス(英語UI)に合わせたい時にワンタップで切替できる */}
           <div className="flex justify-end -mt-2 -mb-1">

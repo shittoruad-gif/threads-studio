@@ -52,6 +52,69 @@ async function notifyConnectCheck(userId: number, kind: 'mismatch' | 'same_as_ex
   } catch (e) { console.warn('[ThreadsConnect] 運営への知らせに失敗:', (e as Error)?.message); }
 }
 
+/** Threads連携の戻り（認可コード→トークン→プロフィール→保存）。handleCallback から呼ぶ */
+async function handleThreadsCallback(ctx: any, input: { code: string; expectedUsername?: string | null; intent?: 'first' | 'add' | 'reconnect' | null; device?: 'android' | 'iphone' | 'pc' | null }) {
+        const { exchangeCodeForToken, exchangeForLongLivedToken, getThreadsProfile } = await import("./threadsAuth");
+        
+        // Exchange code for short-lived token first to get profile info
+        // Use THREADS_REDIRECT_BASE_URL if set (must match Meta Developer Portal callback URL)
+        // redirect_uri must match exactly what was used in the authorization request
+        const origin = ENV.threadsRedirectBaseUrl
+          || ctx.req.headers.origin 
+          || `${ctx.req.headers['x-forwarded-proto'] || ctx.req.protocol}://${ctx.req.headers['x-forwarded-host'] || ctx.req.get('host')}`;
+        const redirectUri = `${origin}/threads-connect`;
+        console.log('[Threads OAuth] Token exchange redirect_uri:', redirectUri);
+        // BYOA: 認証URL生成時と同じ資格情報でトークン交換する（食い違うと invalid_client になる）
+        const byoaCreds = await db.getUserThreadsAppCreds(ctx.user.id);
+        const shortLivedToken = await exchangeCodeForToken(input.code, redirectUri, byoaCreds);
+
+        // Exchange for long-lived token (60 days)
+        const longLivedToken = await exchangeForLongLivedToken(shortLivedToken.access_token, byoaCreds);
+        
+        // Get user profile
+        const profile = await getThreadsProfile(longLivedToken.access_token);
+        
+        // ★つなぎたいアカウントか確かめる。違えば保存しない・投稿も作らない（ご本人に選んでいただく）
+        {
+          const { judgeConnect } = await import('../shared/connectCheck');
+          const active = await db.getThreadsAccountsByUserId(ctx.user.id);
+          const j = judgeConnect({ expected: input.expectedUsername, got: String(profile.username), intent: input.intent ?? null, existingUsernames: active.map((a: any) => String(a.threadsUsername ?? '')) });
+          if (j.kind !== 'ok') {
+            const { stashPendingConnect } = await import('./pendingConnect');
+            stashPendingConnect(ctx.user.id, { profile, longLivedToken, kind: j.kind, expected: j.kind === 'mismatch' ? j.expected : null, device: input.device ?? 'pc' });
+            void notifyConnectCheck(ctx.user.id, j.kind, j.kind === 'mismatch' ? j.expected : null, String(profile.username), input.device ?? 'pc', null);
+            console.log(`[ThreadsConnect] つなぎたいアカウントと違うため保留 user=${ctx.user.id} kind=${j.kind} expected=${j.kind === 'mismatch' ? j.expected : '-'} got=${profile.username}`);
+            return {
+              success: false as const,
+              needsConfirm: true as const,
+              kind: j.kind,
+              expected: j.kind === 'mismatch' ? j.expected : null,
+              profile: { id: String(profile.id), username: String(profile.username), name: (profile as any).name ?? null, threads_profile_picture_url: profile.threads_profile_picture_url ?? null },
+              isReconnection: false,
+            };
+          }
+        }
+        return finalizeThreadsConnect(ctx.user.id, profile, longLivedToken);
+}
+
+/** 連携の失敗を運営へ（同じ方は10分に1回まで。押し直しで何度も鳴らさない） */
+const connectFailureNotifiedAt = new Map<number, number>();
+async function notifyConnectFailure(userId: number, e: unknown, device: string) {
+  try {
+    const raw = String((e as any)?.message ?? e ?? '');
+    const { explainConnectError, connectErrorOwnerNote } = await import('../shared/connectError');
+    const v = explainConnectError(raw);
+    console.warn(`[ThreadsConnect] 連携に失敗 user=${userId} kind=${v.kind} raw=${raw.slice(0, 300)}`);
+    if (!v.notifyOwner) return;
+    const last = connectFailureNotifiedAt.get(userId) ?? 0;
+    if (Date.now() - last < 10 * 60_000) return;
+    connectFailureNotifiedAt.set(userId, Date.now());
+    const u: any = await db.getUserById(userId).catch(() => null);
+    const { notifyOwner } = await import('./_core/notification');
+    await notifyOwner(connectErrorOwnerNote({ userId, storeName: u?.storeName ?? u?.name ?? null, kind: v.kind, raw, device }));
+  } catch (err) { console.warn('[ThreadsConnect] 失敗の知らせに失敗:', (err as Error)?.message); }
+}
+
 /** 連携の保存と、連携した直後の処理（お店の情報の案内・自己紹介の提案・文体の取り込み・デモ解除・今日の投稿づくり） */
 async function finalizeThreadsConnect(userId: number, profile: any, longLivedToken: { access_token: string; expires_in: number }) {
   const ctx = { user: { id: userId } };
@@ -2303,47 +2366,14 @@ ${cloneNgWords.map((w) => `    ・「${w}」`).join('\n')}
         device: z.enum(['android', 'iphone', 'pc']).nullable().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const { exchangeCodeForToken, exchangeForLongLivedToken, getThreadsProfile } = await import("./threadsAuth");
-        
-        // Exchange code for short-lived token first to get profile info
-        // Use THREADS_REDIRECT_BASE_URL if set (must match Meta Developer Portal callback URL)
-        // redirect_uri must match exactly what was used in the authorization request
-        const origin = ENV.threadsRedirectBaseUrl
-          || ctx.req.headers.origin 
-          || `${ctx.req.headers['x-forwarded-proto'] || ctx.req.protocol}://${ctx.req.headers['x-forwarded-host'] || ctx.req.get('host')}`;
-        const redirectUri = `${origin}/threads-connect`;
-        console.log('[Threads OAuth] Token exchange redirect_uri:', redirectUri);
-        // BYOA: 認証URL生成時と同じ資格情報でトークン交換する（食い違うと invalid_client になる）
-        const byoaCreds = await db.getUserThreadsAppCreds(ctx.user.id);
-        const shortLivedToken = await exchangeCodeForToken(input.code, redirectUri, byoaCreds);
-
-        // Exchange for long-lived token (60 days)
-        const longLivedToken = await exchangeForLongLivedToken(shortLivedToken.access_token, byoaCreds);
-        
-        // Get user profile
-        const profile = await getThreadsProfile(longLivedToken.access_token);
-        
-        // ★つなぎたいアカウントか確かめる。違えば保存しない・投稿も作らない（ご本人に選んでいただく）
-        {
-          const { judgeConnect } = await import('../shared/connectCheck');
-          const active = await db.getThreadsAccountsByUserId(ctx.user.id);
-          const j = judgeConnect({ expected: input.expectedUsername, got: String(profile.username), intent: input.intent ?? null, existingUsernames: active.map((a: any) => String(a.threadsUsername ?? '')) });
-          if (j.kind !== 'ok') {
-            const { stashPendingConnect } = await import('./pendingConnect');
-            stashPendingConnect(ctx.user.id, { profile, longLivedToken, kind: j.kind, expected: j.kind === 'mismatch' ? j.expected : null, device: input.device ?? 'pc' });
-            void notifyConnectCheck(ctx.user.id, j.kind, j.kind === 'mismatch' ? j.expected : null, String(profile.username), input.device ?? 'pc', null);
-            console.log(`[ThreadsConnect] つなぎたいアカウントと違うため保留 user=${ctx.user.id} kind=${j.kind} expected=${j.kind === 'mismatch' ? j.expected : '-'} got=${profile.username}`);
-            return {
-              success: false as const,
-              needsConfirm: true as const,
-              kind: j.kind,
-              expected: j.kind === 'mismatch' ? j.expected : null,
-              profile: { id: String(profile.id), username: String(profile.username), name: (profile as any).name ?? null, threads_profile_picture_url: profile.threads_profile_picture_url ?? null },
-              isReconnection: false,
-            };
-          }
+        // ★失敗したら、運営に知らせる（お客様の操作で直らないもの・原因が分からないもの）。
+        //   お客様の画面の案内は shared/connectError.ts で日本語にする（12/4 三上様「エラーは事前に解決」）
+        try {
+          return await handleThreadsCallback(ctx, input);
+        } catch (e) {
+          void notifyConnectFailure(ctx.user.id, e, input.device ?? 'pc');
+          throw e;
         }
-        return finalizeThreadsConnect(ctx.user.id, profile, longLivedToken);
       }),
 
     // ★つなぎたいアカウントと違ったときの、ご本人の選択（保留しておいた連携を使う／捨てる）
