@@ -7,14 +7,16 @@
  *      三上様の公式LINEへ「事実のまとめ＋お客様へ送る文の案」を送る（同じ方へは3日あける）
  *   3. 三上様が「この文で送る」を押したものだけ、お客様のLINEへ届ける
  *
- * ★お客様へ自動では送らない（相手に届く送信は都度三上様の承諾を得る）。
+ * ★2026-12-04 三上様「できていないことは1週間ごとにきちんと送るようにして」：
+ *   止まっている間は、決まった文面を7日ごとに自動でお客様のLINEへ送り、三上様へは「送りました」と報告する。
+ *   上限は同じ工程につき8回。env CLIENT_FOLLOWUP_AUTO_OFF=1 で、案を三上様へ届けて押したものだけ送る形に戻る。
  * ★冷却期間・公開の失敗など、お客様の操作では直らないものは、送る文を作らず三上様への報告だけにする。
  */
 import { sql } from "drizzle-orm";
 import * as db from "./db";
 import { detectNextAction } from "./nextAction";
 import {
-  OPS_IGNORE_USER_IDS, REPROPOSE_DAYS, SILENT_DAYS, adminCard, decideStall, draftMessage, needsInternalFixOnly, internalNote,
+  OPS_IGNORE_USER_IDS, REPROPOSE_DAYS, SILENT_DAYS, AUTO_SEND_MAX_PER_STEP, autoSendDecision, autoSendMax, adminCard, decideStall, draftMessage, needsInternalFixOnly, internalNote,
   type SilentCause,
 } from "@shared/clientFollowup";
 
@@ -154,7 +156,35 @@ export async function listStalledClients(): Promise<FollowupTarget[]> {
   return out;
 }
 
-/** 毎日11:00：止まっているお客様ごとに、三上様へ事実＋送る文の案を届ける */
+/**
+ * お客様のLINEへ1通届ける。ボタンは、いまの状態で作り直す（設定の工程＝その工程のボタン／
+ * 承認待ちで流れている方＝「今日の投稿」と、確認なしへ切り替える2つ）。
+ * 解約ずみ・LINE未連携・すでに次の工程へ進んだ方には送らない。
+ */
+async function deliverToCustomer(userId: number, reason: string, text: string): Promise<{ ok: number; why?: string }> {
+  if (await db.isEndedCustomer(userId)) return { ok: 0, why: "ご契約が終了している" };
+  const targets = await db.getLineUserIdsForUser(userId).catch(() => [] as string[]);
+  if (targets.length === 0) return { ok: 0, why: "公式LINEがつながっていない" };
+  let buttons: { label: string; data: string }[];
+  if (reason === "setup") {
+    const action = await detectNextAction(userId).catch(() => null);
+    if (!action) return { ok: 0, why: "すでに次の工程に進まれている" };
+    buttons = (action.buttons ?? []).slice(0, 3);
+  } else {
+    buttons = [
+      { label: "今日の投稿", data: "m=posts" },
+      { label: "確認なしで公開する", data: "c=automode&v=on" },
+      { label: "見送らなければ公開", data: "s=softappr&v=on" },
+    ];
+  }
+  const { pushMessages } = await import("./lineNotify");
+  const { textWithQuick } = await import("./lineChat");
+  let ok = 0;
+  for (const to of targets) if (await pushMessages(to, [textWithQuick(text, buttons)])) ok++;
+  return ok > 0 ? { ok } : { ok: 0, why: "LINEの送信に失敗" };
+}
+
+/** 毎日11:00：止まっているお客様ごとに、フォローを送る（7日ごと・自動）。運営側で直すものは三上様へ事実だけ届ける */
 export async function runClientFollowup(opts: { dryRun?: boolean } = {}): Promise<{ checked: number; proposed: number; messages: string[] }> {
   const database = await db.getDb();
   if (!database) return { checked: 0, proposed: 0, messages: [] };
@@ -162,9 +192,63 @@ export async function runClientFollowup(opts: { dryRun?: boolean } = {}): Promis
   const admins = opts.dryRun ? [] : await adminLineIds();
   const messages: string[] = [];
   let proposed = 0;
+  const autoOn = process.env.CLIENT_FOLLOWUP_AUTO_OFF !== "1";
 
   for (const t of targets) {
     try {
+      const prevSame: any = await one(sql`
+        SELECT COUNT(*) AS n FROM clientFollowups
+        WHERE userId = ${t.userId} AND status = 'sent' AND reason = ${t.reason} AND (stepKey <=> ${t.stepKey})`);
+      const lastAny: any = await one(sql`SELECT MAX(decidedAt) AS last FROM clientFollowups WHERE userId = ${t.userId} AND status = 'sent'`);
+      const internal = needsInternalFixOnly({ reason: t.reason, silentCause: t.silentCause });
+      if (autoOn && !internal) {
+        const lv = Number(prevSame?.n ?? 0) + 1;
+        const verdict = autoSendDecision({ sentSameStep: Number(prevSame?.n ?? 0), daysSinceLastSent: daysSince(lastAny?.last), stepKey: t.stepKey });
+        if (verdict === "wait") continue;
+        const autoCard = adminCard({ ...t, level: lv, lastSentAt: jstDate(lastAny?.last) });
+        if (verdict === "capped") {
+          if (autoSendMax(t.stepKey) < AUTO_SEND_MAX_PER_STEP) continue; // ご自分でOFFにした方は、1度お送りしたらそのままにする
+          // 上限まで送っても動かない方は、7日に1度だけ三上様へ事実を届ける（お客様へは送らない）
+          const told: any = await one(sql`
+            SELECT COUNT(*) AS n FROM clientFollowups WHERE userId = ${t.userId} AND status = 'skipped'
+              AND createdAt >= DATE_SUB(NOW(), INTERVAL 7 DAY)`);
+          if (Number(told?.n ?? 0) > 0) continue;
+          messages.push(`${autoCard}\n（${AUTO_SEND_MAX_PER_STEP}回お送りしても進んでいません。自動の送信は止めています）`);
+          if (opts.dryRun) continue;
+          await database.execute(sql`
+            INSERT INTO clientFollowups (userId, reason, stepKey, daysStalled, level, message, status, decidedAt)
+            VALUES (${t.userId}, ${t.reason}, ${t.stepKey}, ${t.days}, ${lv}, ${autoCard}, 'skipped', NOW())`);
+          for (const lineId of admins) {
+            await (await import("./lineNotify")).pushMessages(lineId, [{ type: "text", text: `${autoCard}\n\n${AUTO_SEND_MAX_PER_STEP}回お送りしても進んでいません。自動の送信は止めています。直接のご連絡か、ご契約の扱いをご判断ください。` }]);
+          }
+          continue;
+        }
+        const text = draftMessage({
+          userName: t.userName, reason: t.reason, stepKey: t.stepKey, accountName: t.accountName,
+          days: t.days, level: lv, proSupport: t.proSupport, silentCause: t.silentCause,
+        });
+        messages.push(`${autoCard}\n──── 自動で送る文（${lv}回目）\n${text}`);
+        if (opts.dryRun) continue;
+        const sent = await deliverToCustomer(t.userId, t.reason, text);
+        if (sent.ok > 0) {
+          // 押されないまま残っている古い案は閉じる（あとから押されて二重に届くのを防ぐ）
+          await database.execute(sql`UPDATE clientFollowups SET status = 'skipped', decidedAt = NOW() WHERE userId = ${t.userId} AND status = 'pending'`);
+          await database.execute(sql`
+            INSERT INTO clientFollowups (userId, reason, stepKey, daysStalled, level, message, status, decidedAt)
+            VALUES (${t.userId}, ${t.reason}, ${t.stepKey}, ${t.days}, ${lv}, ${text}, 'sent', NOW())`);
+          proposed++;
+        }
+        const note = sent.ok > 0
+          ? `上の方へ、フォロー（${lv}回目）を自動でお送りしました。進まなければ7日後にまたお送りします。`
+          : `上の方へのフォローは送れませんでした（${sent.why}）。`;
+        for (const lineId of admins) {
+          await (await import("./lineNotify")).pushMessages(lineId, [{ type: "text", text: `${autoCard}\n\n${note}` }, ...(sent.ok > 0 ? [{ type: "text", text }] : [])]);
+        }
+        console.log(`[ClientFollowup] user=${t.userId} ${t.reason} ${t.stepKey ?? ""} ${t.days}日 → 自動送信 ${sent.ok}件（${lv}回目）${sent.why ?? ""}`);
+        continue;
+      }
+
+      // ── ここから下は、自動で送らない場合（運営側で直すもの／CLIENT_FOLLOWUP_AUTO_OFF=1）──
       // 判断待ちがある、または REPROPOSE_DAYS 日以内に案を出していれば出し直さない
       const recent: any = await one(sql`
         SELECT COUNT(*) AS n FROM clientFollowups WHERE userId = ${t.userId}

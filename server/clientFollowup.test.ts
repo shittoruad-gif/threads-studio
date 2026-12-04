@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adminCard, decideStall, draftMessage, isBlockingStep, needsInternalFixOnly, internalNote, stepLabel } from "../shared/clientFollowup";
+import { autoSendDecision, adminCard, decideStall, draftMessage, isBlockingStep, needsInternalFixOnly, internalNote, stepLabel } from "../shared/clientFollowup";
 
 const base = { stepKey: null, stepDays: 0, hasAccount: true, postedRecent: 0, daysSinceLastPost: null, daysSinceConnect: 30 };
 
@@ -54,7 +54,11 @@ describe("文面", () => {
 
   it("お客様への文：絵文字なし・事実と次の一歩、2回目はZoomの案内（プロ）", () => {
     const d1 = draftMessage({ userName: "山田", reason: "setup", stepKey: "no_account", days: 4, level: 1, proSupport: true });
-    expect(d1).toContain("山田様");
+    expect(d1).not.toContain("山田様"); // 宛名・名乗りは付けない
+    expect(d1.startsWith("お世話になっております。")).toBe(true);
+    expect(d1.endsWith("よろしくお願いいたします。")).toBe(true);
+    const d3 = draftMessage({ userName: "山田", reason: "setup", stepKey: "no_account", days: 20, level: 3, proSupport: true });
+    expect(d3).toContain("おまかせ");
     expect(d1).toContain("Threadsとの連携がまだ");
     expect(d1).not.toContain("Zoom");
     const d2 = draftMessage({ userName: "山田", reason: "setup", stepKey: "no_account", days: 8, level: 2, proSupport: true });
@@ -64,6 +68,15 @@ describe("文面", () => {
     expect(/[\u{1F300}-\u{1FAFF}]/u.test(d1 + d2)).toBe(false);
     const s = draftMessage({ userName: "山田", reason: "silent", stepKey: null, days: 3, level: 1, proSupport: true, silentCause: "approval" });
     expect(s).toContain("3日ほど、投稿が公開されていない");
+  });
+
+  it("自動で送る間隔：初回は送る・7日未満は待つ・7日たてば送る・8回で止める", () => {
+    expect(autoSendDecision({ sentSameStep: 0, daysSinceLastSent: null })).toBe("send");
+    expect(autoSendDecision({ sentSameStep: 1, daysSinceLastSent: 6 })).toBe("wait");
+    expect(autoSendDecision({ sentSameStep: 1, daysSinceLastSent: 7 })).toBe("send");
+    expect(autoSendDecision({ sentSameStep: 8, daysSinceLastSent: 30 })).toBe("capped");
+    expect(autoSendDecision({ sentSameStep: 0, daysSinceLastSent: 2 })).toBe("wait"); // 別の件で送った直後は重ねない
+    expect(autoSendDecision({ sentSameStep: 1, daysSinceLastSent: 30, stepKey: "auto_off" })).toBe("capped"); // ご自分でOFFにした方へは1度だけ
   });
 
   it("三上様への事実のまとめ", () => {

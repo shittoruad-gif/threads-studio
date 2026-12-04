@@ -8,19 +8,48 @@
  * 「理想の投稿が未登録」「ご案内先URLが未登録」「ピン留め未確認」などは、投稿が出ていれば止まっているとは言わない
  * （2026-09-25 の朝の報告では、毎日投稿が出ている方まで「止まっている」に並んでいた）。
  *
- * お客様へは自動で送らない。三上様のLINEに「事実＋送る文の案」を届け、「この文で送る」を押したものだけ送る。
+ * 2026-12-04 三上様「できていないことは1週間ごとにきちんと送るようにして」：
+ *   決まった文面を、止まっている間は AUTO_SEND_INTERVAL_DAYS 日ごとに自動でお客様のLINEへ送る（三上様へは送った事実を報告）。
+ *   それまでは「案を三上様へ → 押したものだけ送る」で、押されない案が残ると次の案が二度と出ず、2か月止まった例があった。
+ *   上限は同じ工程につき AUTO_SEND_MAX_PER_STEP 回。止めるときは env CLIENT_FOLLOWUP_AUTO_OFF=1（案を届ける形に戻る）。
  */
 
 /**
  * 朝の報告と、動いていないお客様のフォローに出さない方（三上様のご判断）。
- *   6518 比嘉美和様 … 2026-09-25 三上様「これはスルーで大丈夫です」
+ *   6518 … 2026-09-25 三上様「これはスルーで大丈夫です」
+ *   7961 … 2026-12-04 三上様「身内なのでなしで」
+ *   19190 … 2026-12-04 三上様「フォロー案を閉じてよい」（決済の登録がない社内用の登録）
  */
-export const OPS_IGNORE_USER_IDS: ReadonlySet<number> = new Set([6518]);
+export const OPS_IGNORE_USER_IDS: ReadonlySet<number> = new Set([6518, 7961, 19190]);
 
 export const STALL_DAYS = 3;
 export const SILENT_DAYS = 3;
 /** 同じお客様への案は、この日数あける */
 export const REPROPOSE_DAYS = 3;
+/** 自動で送るフォローの間隔（日）。2026-12-04 三上様「1週間ごと」 */
+export const AUTO_SEND_INTERVAL_DAYS = 7;
+/** 同じ工程で自動で送る回数の上限（約2か月）。越えたら送らず、三上様への報告だけにする */
+export const AUTO_SEND_MAX_PER_STEP = 8;
+
+/**
+ * ご自分で自動投稿をOFFにした方へは、1度だけ（「お休みしたい場合はこのままで大丈夫です」と書いているので、毎週は送らない）。
+ */
+export function autoSendMax(stepKey: string | null | undefined): number {
+  const base = String(stepKey || "").split(":")[0];
+  return base === "auto_off" || base === "acct_auto" ? 1 : AUTO_SEND_MAX_PER_STEP;
+}
+
+/**
+ * いま自動で送ってよいか。
+ *   send   … 送る（まだ1度も送っていない／前回から AUTO_SEND_INTERVAL_DAYS 日たった）
+ *   wait   … 前回から日が浅い
+ *   capped … 同じ工程で上限まで送った（三上様へ報告だけ）
+ */
+export function autoSendDecision(i: { sentSameStep: number; daysSinceLastSent: number | null; stepKey?: string | null }): "send" | "wait" | "capped" {
+  if (i.daysSinceLastSent !== null && i.daysSinceLastSent < AUTO_SEND_INTERVAL_DAYS) return "wait";
+  if (i.sentSameStep >= autoSendMax(i.stepKey)) return "capped";
+  return "send";
+}
 
 /** 工程キー → 社内向けの短い日本語（朝の報告と共通） */
 export const STEP_LABEL: Record<string, string> = {
@@ -137,10 +166,14 @@ function stepBody(key: string, acct: string): string {
   }
 }
 
-/** お客様へ送る文の案（三上様が「この文で送る」を押したときだけ送る） */
+/**
+ * お客様へ送る文。宛名・名乗りは付けず「お世話になっております。」で始め「よろしくお願いいたします。」で終える
+ * （2026-11-24 三上様。登録名をそのまま宛名にすると、屋号や社内の名前がそのまま出ていた）。
+ * 3回目からは、返事が一言で済む形（「おまかせ」）を先に出す。
+ */
 export function draftMessage(i: DraftInput): string {
   const acct = i.accountName ?? "";
-  const head = `${i.userName ? `${i.userName}様\n` : ""}Threads Studio運営です。\n\n`;
+  const head = "お世話になっております。\n";
   let body: string;
   if (i.reason === "setup" && i.stepKey) {
     body = stepBody(i.stepKey, acct);
@@ -150,12 +183,16 @@ export function draftMessage(i: DraftInput): string {
       "届いた投稿の確認がまだのまま、日付が変わって見送りになっていました。\n" +
       "「今日の投稿」から確認して、そのまま公開できます。確認なしで自動で公開する設定に切り替えることもできます。";
   }
-  const help = i.level >= 2
+  const help = i.level >= 3
+    ? (i.proSupport
+      ? "\n\n何度もご連絡して恐れ入ります。お時間が取りにくい場合は「おまかせ」とだけお送りください。運営が代わりに進めます。Zoomで画面を一緒に見ながら進める場合は「Zoom希望」とお送りください（30分ほどです）。"
+      : "\n\n何度もご連絡して恐れ入ります。止まっている画面のスクリーンショットを1枚、このトークに送っていただければ、こちらで続きをご案内します。")
+    : i.level >= 2
     ? (i.proSupport
       ? "\n\n文字だけでは進めにくい場合は、Zoomで画面を一緒に見ながら進めることもできます（初回30分）。「Zoom希望」とお送りください。ご自身でやるのが大変なときは、運営が代わりに進めることもできます。"
       : "\n\nお困りのときは、その画面のスクリーンショットをこのトークに送ってください。こちらで確認してお返しします。")
     : "\n\nお困りのことがあれば、このトークにそのままお送りください（画面のスクリーンショットでも大丈夫です）。";
-  return head + body + help;
+  return head + body + help + "\nよろしくお願いいたします。";
 }
 
 export interface AdminCardInput {
