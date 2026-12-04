@@ -3,7 +3,7 @@
  * 学習用アカウントの期間中の自動投稿を分け、1本目の表示（公開から48時間たった投稿だけ）を比べる。
  *   設計ツリー（experimentKey=tree_*・id 奇数・型どおりに分けられた本文）
  *   設計・1本（experimentKey=tree_*・id 偶数、または分けられなかった本文）
- *   ふつう（それ以外。写真・動画・アンケート・クイズ・1か所変えは除く）
+ *   ふつう（それ以外。写真・動画・アンケート・クイズ・1か所変え・言葉の試しは除く）
  *   実行: ( eval "$(bash scripts/ops/prod-env.sh DATABASE_URL TOKEN_ENCRYPTION_KEY)" && npx tsx scripts/ops/tree-design-report.mts )
  *         ※TOKEN_ENCRYPTION_KEY を読み込まないと、全部0本と出る
  * 見方：アカウントごとの「中央値÷ふつうの中央値」。設計ツリー・設計1本がそれぞれ10本以上で、店舗の2アカウントが同じ向きなら傾向ありとみる。
@@ -21,6 +21,7 @@ const posts: any[] = ((await d!.execute(sql.raw(`
   WHERE threadsAccountId IN (${ids}) AND source = 'auto' AND status = 'posted' AND publishedThreadsPostId IS NOT NULL
     AND mediaItemId IS NULL AND pollOptions IS NULL AND quotePostId IS NULL
     AND (angle IS NULL OR angle NOT IN ('spoiler_quiz', 'one_spot'))
+    AND (experimentKey IS NULL OR experimentKey NOT LIKE 'word\\_%')
     AND postedAt >= '${TREE_DESIGN.start} 00:00:00' - INTERVAL 9 HOUR AND postedAt <= '${TREE_DESIGN.until} 23:59:59' - INTERVAL 9 HOUR
     AND postedAt < UTC_TIMESTAMP() - INTERVAL 48 HOUR`))) as any)[0];
 const med = (a: number[]) => { const s = [...a].sort((x, y) => x - y); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : NaN; };

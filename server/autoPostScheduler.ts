@@ -907,7 +907,7 @@ export async function generateAutoPost(
   // ★ツリーの利点を生かした投稿の試し（shared/treeDesign.ts）は150〜220字（2スクロール分）なので、長めの予算で書く
   const treeDesignTurn = isTreeDesignKey(trialKey);
   const rankingTurn = trialKey === 'tree_rank';
-  const effectiveLength = trialKey === 'len_long' || treeDesignTurn ? 'long' : (trialKey === 'len_oneliner' || localTalkTurn) ? 'short' : resolveWithAlternation(postLength, postingTimeIndex);
+  const effectiveLength = trialKey === 'len_long' || treeDesignTurn ? 'long' : (trialKey === 'len_oneliner' || localTalkTurn || /^word_\d+_\d+$/.test(trialKey ?? '')) ? 'short' : resolveWithAlternation(postLength, postingTimeIndex);
   // ★お客様ごとの長さ（2026-10-03 三上様「相手の平均的な文字数に合わせて」）。
   //   文体のお手本が3本以上あれば、その平均字数に合わせる。「長め」を選んだ方・反応改善の試験中の方は従来どおり。
   const { sampleLengthRange, applyLengthRange, budgetForRange } = await import('../shared/sampleLength');
@@ -1655,6 +1655,7 @@ export async function generateAutoPost(
           // ★R7 最近14日に書いた話の一覧（server/samePointReview.ts・2026-12-02）。先に避けさせて、同じ話での作り直しを減らす
           + await (async () => {
             try {
+              if (opts.learningTrial?.mustInclude) return ''; // 言葉の試しは同じ悩みを言い方を変えて出すのが目的（shared/wordTrial.ts）
               const { samePointAvoidNote } = await import('./samePointReview');
               return samePointAvoidNote([...recentPosts, ...(await older14Posts())]);
             } catch { return ''; }
@@ -2466,7 +2467,9 @@ export async function generateAutoPost(
     //   言い回しを変えた同じコツ・同じ質問・同じ案内・同じ型の問いかけは、上の文字の検査を通り抜けていた（比べる相手も直近10本だけだった）。
     //   直近14日（最大30本）と比べ、同じ話なら作り直す。最後の作り直しで落ちた枠は保証パスで書き直し、保証パスの最後の1回だけは出す（枠を消さない）。
     //   自然さの採点より前に置く（同じ話で落ちる案に採点の呼び出しを使わない）。判定できないとき（API障害）は止めない。
-    if (recentPosts.length > 0) {
+    // ★言葉の試し（shared/wordTrial.ts）は、同じ悩みを違う言い方で出すこと自体が目的なので、この検査だけ外す（1日1本・学習用の自社3アカウントのみ）。
+    //   1文・書き出しの重なりの検査（repetitionGuard）はそのまま効く。
+    if (recentPosts.length > 0 && !opts.learningTrial?.mustInclude) {
       try {
         const { reviewSamePoint, samePointRetryHint } = await import('./samePointReview');
         const sp = await reviewSamePoint(naturalMain, [...recentPosts, ...(await older14Posts())], {
@@ -2776,6 +2779,19 @@ export async function generateAutoPost(
         `userId=${userId} projectId=${project.id}`,
       );
       return false;
+    }
+
+    // ★言葉の試し（shared/wordTrial.ts）：決めた言い方がそのまま入っているか・1〜2文50字までか。外れたら作り直し
+    //   （ここまでの直しで言い方が消えることがあるため、保存の直前で見る）
+    const wordMust = opts.learningTrial?.mustInclude;
+    if (wordMust) {
+      const { checkWordTrialBody } = await import('../shared/wordTrial');
+      const bad = checkWordTrialBody(fullContent, wordMust);
+      if (bad) {
+        console.warn(`[AutoPost] wordTrial: ${bad} account=${threadsAccountId}`);
+        noteReject('wordTrial', userId, threadsAccountId, postingTimeIndex, `- ${bad}`, { detail: bad.slice(0, 180), gaveUp: lastAttempt });
+        return false;
+      }
     }
 
     // ★意味が通るか：ここまでの直しで文が変わっていれば、保存の直前にもう一度見る（上の coherenceGate）
@@ -3429,6 +3445,30 @@ export async function processAutoPostGeneration(opts: AutoPostRunOptions = {}): 
                 }
               }
             } catch (e) { console.warn(`[AutoPost] 1か所変えをとばしました account=${account.id}: ${(e as Error)?.message}`); }
+            // ★言葉の試し（2026-12-04 三上様「言葉の試しを学習用アカウントで進めて」・shared/wordTrial.ts）。
+            //   学習用の自社3アカウントだけ、上乗せのある日の3本目（当たり型の枠）で、同じ悩みを違う言い方の1行で出す。
+            //   ふだんの検査をすべて通す（generateAutoPost）。書けなければ下の通常の作り方（当たり型）にそのまま進む。
+            try {
+              const wt = await import('../shared/wordTrial');
+              if (!success && !opts.fillToday && !learningTrial && wt.isWordTrialSlot(account.id, i, contractCount, postCount)) {
+                const turn = await (await import('./wordTrial')).pickWordTrialTurn(account.id, project as any);
+                if (turn) {
+                  const trial = wt.wordTrialFor(turn.themeId, turn.index, turn.theme, turn.wording);
+                  for (let attempt = 1; attempt <= 3 && !success; attempt++) {
+                    if (await slotAlreadySaved()) { success = true; break; }
+                    success = await generateAutoPost(
+                      user.id, project, typeIdx, purposeIdx, account.id, i, eff.autoPostRequireApproval, acctHours, eff.postLength,
+                      slotTimeFor(i), lastRejectReason.get(rk) ?? null, false, false, { learningTrial: trial },
+                    );
+                  }
+                  if (!success) {
+                    clearReject(rk);
+                    await (await import('./wordTrial')).markWordingFailed(turn.themeId, turn.index).catch(() => undefined);
+                  }
+                }
+                console.log(`[AutoPost] 言葉の試しの枠 account=${account.id} slot=${i} → ${turn ? `お題「${turn.theme}」言い方「${turn.wording}」${success ? '作成' : '書けず（通常の作り方へ）'}` : 'お題を作れず（通常の作り方へ）'}`);
+              }
+            } catch (e) { console.warn(`[AutoPost] 言葉の試しをとばしました account=${account.id}: ${(e as Error)?.message}`); }
             // ★ツリーの利点を生かした投稿の試し（2026-11-21 三上様・shared/treeDesign.ts）。
             //   学習用の自社3アカウントだけ、期間中は上乗せの1本目の枠を、ツリー向けの3つの型（BEST3／Q&A／言い切り→理由）で日替わりに書く
             //   （試しの仕組み＝検査は通常どおり）。3回書けなければ、下の通常の作り方（当たり型）にそのまま進む

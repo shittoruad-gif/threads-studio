@@ -150,7 +150,11 @@ export function burstSlotsToMake(grid: readonly Date[], occupied: readonly Date[
  *   自然さ2/5、3回目は「私もそうでした」で作り話の点検に落ちた。「長め」も「私だけじゃないはず」で落ちた（2枠とも見送り）。
  *   → ひとことは「です・ます」で言い切る一文に、割合・人数を作らない。書き手の体験・心の声は全部の試しで書かない（TRIAL_COMMON_RULES）。
  */
-export interface LearningTrial { key: string; label: string; note: string }
+export interface LearningTrial {
+  key: string; label: string; note: string;
+  /** 本文にそのまま入れる言葉（言葉の試し・shared/wordTrial.ts）。保存の直前に入っているかを確かめる */
+  mustInclude?: string;
+}
 
 /**
  * どの試しでも守ること（試しの指示の後ろに必ず付ける）。試しは切り口なしで書くため、書き手の体験談で間を埋めやすい。
