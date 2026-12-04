@@ -175,7 +175,7 @@ function stepBody(key: string, acct: string): string {
     case "project_almost":
       return "お店の情報が、あと少しのところで止まっているようでしたのでご連絡しました。\n空いている項目に答えていただくと、翌朝から投稿が届きます（30秒ほどです）。";
     case "no_account":
-      return "Threadsとの連携がまだのようでしたので、ご連絡しました。\n連携が済むと、翌朝から投稿が始まります。下のボタンから進められます（パソコンからの操作がおすすめです）。";
+      return "Threadsとの連携がまだのようでしたので、ご連絡しました。\n連携が済むと、翌朝から投稿が始まります。連携はパソコンで行います。スマホでご覧の方は、下の「パソコン用リンクをメールで」を押すと、登録のメールに連携のリンクが届きます。";
     case "account_without_project":
     case "account_unpinned":
     case "acct_project":

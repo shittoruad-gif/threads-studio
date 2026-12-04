@@ -394,8 +394,9 @@ export async function detectNextAction(userId: number): Promise<NextAction | nul
       text:
         "次にやることが1つあります。\n\n" +
         "まだThreadsのアカウントとつながっていないため、投稿を公開できません。\n" +
-        "下の「アカウント連携」から、Threadsとつないでください。",
-      buttons: [{ label: "アカウント連携", data: "m=connect" }],
+        "連携は【パソコン】で行います（スマホではThreadsアプリが割り込んで止まりやすいため）。\n" +
+        "下の「パソコン用リンクをメールで」を押すと、登録のメールに連携のリンクが届きます。パソコンでそのメールを開いてください。",
+      buttons: [{ label: "パソコン用リンクをメールで", data: "m=connectmail" }, { label: "アカウント連携", data: "m=connect" }],
     };
   }
 

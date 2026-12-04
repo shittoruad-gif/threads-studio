@@ -8,6 +8,7 @@
 import * as db from "./db";
 import { tryDocsBind } from "./docsBind";
 import { connectGuideImages } from "./connectGuide";
+import { CONNECT_MAIL_BUTTON } from "./connectMail";
 import { parseOwnerRuleMessage, parseOwnerRules, addOwnerRule, removeOwnerRule, OWNER_RULES } from "../shared/ownerRules";
 import { buildPostCards, textWithQuick, textWithChoices, parsePostback, fmtJst, REWRITE_KINDS, MENU_ITEMS, announceGuideText, wantsAnnounce, HELP_TOPICS, helpQuick, settingsQuick, settingsSummary, shouldClearPendingInput, planUpgradeExitText } from "./lineChat";
 import { COUNSELING_QUESTIONS, quickQuestions } from "../shared/counseling";
@@ -560,6 +561,8 @@ async function repliesForConnect(userId: number): Promise<unknown[]> {
           `ご契約のプラン：${plan?.name ?? "—"}（連携できる上限 ${maxLabel}）\n\n` +
           "上限に達しているため、追加するには不要なアカウントの連携を解除するか、上位プランへの変更が必要です。"
         : (active.length === 0 ? "上の画像が、連携の手順です（パソコンで約3分）。\n\n" : "") +
+          "★連携は【パソコン】で行ってください。スマホではThreadsアプリが割り込み、止まりやすいです。\n" +
+          "スマホでこのトークを見ている方は、下の「パソコン用リンクをメールで」を押すと、登録のメールに同じリンクが届きます。パソコンでそのメールを開いてください。\n\n" +
           "Threadsアカウントを追加します。下のリンクを開くと、画面のいちばん上に追加のボタンが出ます。\n" +
           `${base}/threads-connect?add=1&openExternalBrowser=1&from=line\n\n` +
           "【やること】\n" +
@@ -568,11 +571,10 @@ async function repliesForConnect(userId: number): Promise<unknown[]> {
           "3. Threadsの画面で「許可」を押す\n\n" +
           `いま連携しているアカウント\n${list}\n\n` +
           `ご契約のプラン：${plan?.name ?? "—"}（連携できる上限 ${maxLabel}／あと ${rest}）\n\n` +
-          "※ 追加はパソコンからが確実です（スマホではThreadsアプリに横取りされ、うまく進まないことがあります）。\n" +
           "※ このリンクは、SafariやChromeなどいつものブラウザで自動的に開きます。LINEの中で開いてしまった場合は、画面右下の「…」から「他のブラウザで開く」を選んでください。\n" +
           "※ 追加したいアカウントでThreadsにログインした状態で開くと、そのアカウントがつながります。\n" +
           "※ 連携が終わったら、画面の「LINEに戻る」からこのトークへ戻れます。",
-      MENU_HINT,
+      full ? MENU_HINT : [CONNECT_MAIL_BUTTON, ...MENU_HINT],
     )];
   } catch {
     return [textWithQuick(
@@ -1190,8 +1192,10 @@ async function advanceCounseling(userId: number, lineUserId: string, st: Counsel
           // ★連携を頼む最初の場面なので、手順書の画像を先に送る（2026-12-04）
           return [...connectGuideImages(), textWithQuick(
             "ありがとうございます。これで投稿づくりの材料がそろいました。\n" +
-            "あとはThreadsのアカウントをつなぐだけで、翌朝から投稿が届きます。上の画像の手順で、下の「アカウント連携」から進めてください（パソコンがおすすめです）。",
-            [{ label: "アカウント連携", data: "m=connect" }, ...MENU_HINT],
+            "あとはThreadsのアカウントをつなぐだけで、翌朝から投稿が届きます。\n\n" +
+            "連携は【パソコン】で行います（スマホではThreadsアプリが割り込んで止まりやすいため）。下の「パソコン用リンクをメールで」を押すと、登録のメールに連携のリンクが届きます。パソコンでそのメールを開き、上の画像の手順で進めてください。\n" +
+            "いまパソコンでこのトークを見ている方は「アカウント連携」からどうぞ。",
+            [CONNECT_MAIL_BUTTON, { label: "アカウント連携", data: "m=connect" }, ...MENU_HINT],
           )];
         }
       }
@@ -1290,8 +1294,9 @@ async function saveCounselingFromChat(userId: number, lineUserId: string, st: Co
       head +
       "次にやることが1つあります。\n" +
       "まだThreadsのアカウントとつながっていないため、このままでは投稿ができません。\n" +
-      "上の画像の手順で、下の「アカウント連携」からThreadsとつないでください（パソコンがおすすめです）。",
-      [{ label: "アカウント連携", data: "m=connect" }, ...MENU_HINT],
+      "連携は【パソコン】で行います（スマホではThreadsアプリが割り込んで止まりやすいため）。下の「パソコン用リンクをメールで」を押すと、登録のメールに連携のリンクが届きます。パソコンでそのメールを開き、上の画像の手順で進めてください。\n" +
+      "いまパソコンでこのトークを見ている方は「アカウント連携」からどうぞ。",
+      [CONNECT_MAIL_BUTTON, { label: "アカウント連携", data: "m=connect" }, ...MENU_HINT],
     )];
   }
   if (maxPerDay <= 0) {
@@ -1486,6 +1491,16 @@ export async function handlePostback(lineUserId: string, data: string): Promise<
   if (q.m === "stats") return repliesForStats(user.id);
   if (q.m === "profile") return repliesForProfile(user.id);
   if (q.m === "connect") return repliesForConnect(user.id);
+  // ★連携のリンクを登録のメールに送る（スマホで見ている方が、パソコンで開けるように・2026-12-04）
+  if (q.m === "connectmail") {
+    const { sendConnectLinkMail } = await import("./connectMail");
+    const r = await sendConnectLinkMail(user.id, process.env.APP_BASE_URL || "https://threads-studio.com");
+    const back = [{ label: "アカウント連携", data: "m=connect" }, ...MENU_HINT];
+    if (r.ok) return [textWithQuick(`${r.masked} に、Threads連携のリンクをお送りしました。\n\nパソコンでそのメールを開き、「Threads連携の画面を開く」を押してください。数分たっても届かないときは、迷惑メールのフォルダもご確認ください。`, back)];
+    if (r.why === "too_soon") return [textWithQuick(`${r.masked} に、少し前にお送りしています。パソコンでメールをご確認ください（迷惑メールのフォルダに入ることもあります）。`, back)];
+    if (r.why === "no_email") return [textWithQuick("登録のメールアドレスが見つからず、お送りできませんでした。パソコンで threads-studio.com を開き、ログインして「Threads連携」へお進みください。分からないときは、このトークでお知らせください。", back)];
+    return [textWithQuick("メールをお送りできませんでした。お手数ですが、パソコンで threads-studio.com を開き、ログインして「Threads連携」へお進みください。", back)];
+  }
   // ★「お店・アカウント」= 店舗情報とThreads連携の入口をまとめる。
   //   2つ目のアカウントをつなぐ導線が見つからない、という声への対応。
   if (q.m === "account") {
