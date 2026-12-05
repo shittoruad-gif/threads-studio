@@ -46,7 +46,23 @@ export function findDupSentence(text: string, dup: string): string | null {
     if (run > bestRun) { bestRun = run; best = s; }
   }
   if (!best || bestRun < 6 || bestRun * 2 < Array.from(d).length) return null;
+  // ★文の途中で改行した行（「〜帯の方と／一緒に〜」の1行目）は1文ではないので言い換えない（2026-12-05 夜間整備）。
+  //   行だけを渡すと前後とつながらない言い方になり、「該当するランク帯の方と」で始まる投稿がそのまま公開された。作り直しに任せる。
+  if (isLineFragment(best)) return null;
   return Array.from(norm(best)).length >= 4 ? best : null;
+}
+
+/** 助詞・読点で終わっている行（次の行へ続く、文の途中）か */
+export function isLineFragment(sentence: string): boolean {
+  const t = String(sentence ?? "").replace(/[\s　]+$/g, "");
+  if (!t || /[。！!？?]$/.test(t)) return false;
+  return /[、,]$|[ぁ-ん一-龠ァ-ヶー](と|で|の|が|を|に|は|も|や|へ|から|より|まで|って)$/.test(t);
+}
+
+/** 言い換えで変えてはいけない言葉（カタカナの名前・数字）。ランク名・メニュー名・商品名・年数など */
+export function keepWords(sentence: string): string[] {
+  const t = String(sentence ?? "");
+  return [...(t.match(/[ァ-ヶー]{3,}/g) ?? []), ...(t.match(/[0-9０-９]+/g) ?? [])];
 }
 
 export function dupRepairPrompt(sentence: string, dup: string, whole: string): string {
@@ -54,6 +70,7 @@ export function dupRepairPrompt(sentence: string, dup: string, whole: string): s
 
 - 「${dup}」と同じ並びの言葉を使わない。語尾を変えるだけにせず、言い方そのものを変える。
 - 事実・数字・店名・地名・連絡の方法（DM・LINE・電話・リンク など）は足さない、変えない。
+- カタカナの名前（メニュー名・商品名・ランク名など）と数字は、別の言葉に置きかえない・ぼかさない（「該当する〜」「中位〜上位」のように言い直さない）。
 - 前後の文とつながる1文にする。です・ます調か常体か、絵文字の有無は元の文に合わせる。
 - 長さは元の文と同じくらい。
 
@@ -74,6 +91,8 @@ export function applyDupRepair(text: string, sentence: string, replacement: stri
   const a = Array.from(norm(core)).length, b = Array.from(norm(out)).length;
   if (b < 4 || b < a * 0.5 || b > a * 1.6 + 6) return null;
   if (norm(out) === norm(core)) return null;
+  // ★カタカナの名前・数字が消えた言い換えは使わない（2026-12-05：「ゴールド・プラチナ・ダイヤ帯」が「該当するランク帯」「中位〜上位ランク」になり、事実が変わった）
+  if (keepWords(core).some((w) => !out.includes(w))) return null;
   const at = text.indexOf(core);
   if (at < 0) return null;
   return text.slice(0, at) + out + text.slice(at + core.length);

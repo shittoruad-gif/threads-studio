@@ -34,3 +34,28 @@ describe('同じ言い回しの1文だけ言い換える', () => {
     expect(src.indexOf("guard: 'duplicatePhraseRepaired'")).toBeLessThan(src.indexOf("coherenceGate(naturalMain, '採点の前')"));
   });
 });
+
+describe("言い換えで事実を変えない・行の途中を言い換えない（2026-12-05 夜間整備）", () => {
+  it("文の途中で改行した行は言い換えの対象にしない（作り直しに任せる）", async () => {
+    const m = await import("../shared/dupPhraseRepair");
+    const text = "ゴールド・プラチナ・ダイヤ帯の方と\n一緒に楽しくApexできる仲間を探してます。\n夜21時以降にワイワイ遊びたいな😊";
+    expect(m.isLineFragment("ゴールド・プラチナ・ダイヤ帯の方と\n")).toBe(true);
+    expect(m.findDupSentence(text, "ゴールドプラチナダイヤ帯の方と")).toBeNull();
+    expect(m.isLineFragment("夜21時以降にワイワイ遊びたいな😊")).toBe(false);
+    expect(m.isLineFragment("質問だけでもお気軽にDMください。")).toBe(false);
+  });
+  it("カタカナの名前・数字が消えた言い換えは使わない", async () => {
+    const m = await import("../shared/dupPhraseRepair");
+    const s = "ゴールド・プラチナ・ダイヤ帯で、夜21時から遊んでいます。";
+    expect(m.applyDupRepair(s, s, "中位〜上位ランクのロビーで、夜から遊んでいます。")).toBeNull();
+    expect(m.applyDupRepair(s, s, "該当するランク帯で、夜21時から遊んでいます。")).toBeNull();
+    expect(m.applyDupRepair(s, s, "夜21時からは、ゴールド・プラチナ・ダイヤ帯にいます。")).toBe("夜21時からは、ゴールド・プラチナ・ダイヤ帯にいます。");
+  });
+  it("名前の無い締めの1文は今までどおり言い換えられる", async () => {
+    const m = await import("../shared/dupPhraseRepair");
+    const text = "今日は雨ですね。\n質問だけでもお気軽にご連絡ください。";
+    const bad = m.findDupSentence(text, "質問だけでもお気軽にご連絡ください");
+    expect(bad).toBeTruthy();
+    expect(m.applyDupRepair(text, bad!, "気になることは、ひとことからでも送ってください。")).toContain("ひとことからでも");
+  });
+});
