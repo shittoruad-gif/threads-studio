@@ -20,6 +20,8 @@ import { parseProjectLinks, getPrimaryLink, type ProjectLink } from './projectLi
 import { isLocalCatchmentBusiness } from './businessScope';
 
 export interface CtaSourceProject {
+  /** projects.id（お店ごとの言い方を決めてあるとき CTA_TEXT_BY_PROJECT を引く） */
+  id?: string | null;
   links?: string | null;
   /** 旧形式の単一URL（linksが空のときだけ見る） */
   ctaLink?: string | null;
@@ -38,8 +40,19 @@ function consultWord(isLocal: boolean): string {
  *
  * @param project 店舗のリンク登録状況
  */
+/**
+ * お店ごとの案内の一文（運営が足す・夜間に反映）。案内先（公式LINE）が登録されているときだけ使う。
+ * 2026-12-05：オンラインのカウンセリングを全国へ広げたいお店。体のお店に一律で出る「ご相談・ご予約は」の
+ * 「ご予約」（来店の予約に読める）を外し、オンラインで全国から相談できることを伝える。
+ */
+export const CTA_TEXT_BY_PROJECT: Readonly<Record<string, string>> = {
+  line_mx8sd9c6vd0xt6: 'オンラインのご相談は、プロフィールのリンクから公式LINEへどうぞ。\n全国どこからでもご相談いただけます。',
+};
+
 export function buildCtaText(project: CtaSourceProject): string | null {
   const links: ProjectLink[] = parseProjectLinks(project.links);
+  const custom = project.id ? CTA_TEXT_BY_PROJECT[String(project.id)] : undefined;
+  if (custom && links.some((l) => l.type === 'line' && !!l.url)) return custom;
   const personal = project.mode === 'personal';
   const isLocal = !personal && isLocalCatchmentBusiness(project.businessType);
   // ★お客様が「いちばん来てほしい先」を選ばれている場合は、それに従う。
