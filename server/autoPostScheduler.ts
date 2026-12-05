@@ -42,6 +42,7 @@ import { invokeLLM } from "./_core/llm";
 import { nanoid } from "nanoid";
 import { approvedLocalTerms } from './localGeo';
 import { multiStoreLabels, pickStoreForPost, counselingStoreTexts } from "../shared/storeAreaPick";
+import { LEDGER_REJECT_LIMIT, LedgerRejectCounter } from "../shared/ledgerRejects";
 
 // 自動投稿のローテーション。Threads講座の実測知見に合わせ、
 // 「共感・会話を生む短文型」を主力にし、売り込み色の強い型は頻度を絞る。
@@ -262,6 +263,12 @@ export function guardShadow(name: string): boolean {
 }
 /** 同じ枠で最後に落ちた検査の名前（意味が通らない文で落ちた枠を、別の話題で作り直すために使う・2026-12-03） */
 const lastRejectGuard = new Map<string, string>();
+/**
+ * いま書いている枠の「今日のネタ」（ネタ帳の番号）と、そのネタがその日に落ちた回数（shared/ledgerRejects.ts・2026-12-05）。
+ * 残り1件のネタが毎回落ちると、投稿が保存されずネタが休みに入らないため、その朝の全部の枠が同じネタで落ち続けていた。
+ */
+const ledgerItemBySlot = new Map<string, number>();
+const ledgerRejectCounter = new LedgerRejectCounter();
 function noteReject(
   guard: string,
   userId: number,
@@ -279,6 +286,16 @@ function noteReject(
   void db
     .recordPostReject({ userId, threadsAccountId: accountId, guard, detail: opts.detail ?? hint, gaveUp: opts.gaveUp })
     .catch(() => undefined);
+  noteLedgerReject(rk, guard, userId, accountId);
+}
+/** いまの枠の「今日のネタ」が落ちた回数を数え、上限に達したらその日は渡さない（shared/ledgerRejects.ts・2026-12-05） */
+function noteLedgerReject(rk: string, guard: string, userId: number, accountId: number): void {
+  const ledgerId = ledgerItemBySlot.get(rk);
+  // 「その1文だけ直して先へ進んだ」記録（〜Repaired）と見るだけの検査（〜Shadow）は、作り直しではないので数えない
+  if (ledgerId != null && !/(Repaired|Shadow)$/.test(guard) && ledgerRejectCounter.note(ledgerId) === LEDGER_REJECT_LIMIT) {
+    console.warn(`[AutoPost] ネタ帳 #${ledgerId} は今日${LEDGER_REJECT_LIMIT}回落ちたため、今日はこのネタを渡さない（ほかのネタ・お店の情報から書く） account=${accountId}`);
+    void db.recordPostReject({ userId, threadsAccountId: accountId, guard: 'ledgerItemSkipped', detail: `#${ledgerId} 今日${LEDGER_REJECT_LIMIT}回落ちた（最後は ${guard}）`, gaveUp: false }).catch(() => undefined);
+  }
 }
 
 /**
@@ -1365,10 +1382,11 @@ export async function generateAutoPost(
     // ★地元の会話の回ではネタ帳を使わない（2026-11-21 夜間整備）。お店の話を書かない回にネタを渡すと、
     //   「今日のネタを書いていない」の作り直しとぶつかり、通ってもネタが地元の会話で1件使われて休みに入る
     //   （11/21 朝：acc25 で4回重なっていた）。
+    ledgerItemBySlot.delete(rejectKey(userId, threadsAccountId, postingTimeIndex));
     if (!opts.collect && !localTalkTurn) {
       try {
         const { pickLedgerItem } = await import('./materialLedger');
-        const r = await pickLedgerItem(String(project.id), [...ngWords, ...stickyWords]);
+        const r = await pickLedgerItem(String(project.id), [...ngWords, ...stickyWords], ledgerRejectCounter.skipIds());
         if (r) {
           ledgerActive = true;
           ledgerHasStories = r.hasStories;
@@ -1377,6 +1395,7 @@ export async function generateAutoPost(
             const { buildMaterialNote } = await import('../shared/materialLedger');
             const ft = await import('../shared/freshTopic');
             ledgerNote = buildMaterialNote(ledgerItem);
+            ledgerItemBySlot.set(rejectKey(userId, threadsAccountId, postingTimeIndex), ledgerItem.id);
             ledgerAnchors = ft.topicAnchorWords(ledgerItem.content, freshProtect);
             // 話題を変える指示の「今日の主題」は、ネタ帳の今日のネタに置き換える（主題が2つにならないように）
             if (freshPlan) {
@@ -2559,6 +2578,7 @@ export async function generateAutoPost(
       }
       if (rv && rv.score < minScore) {
         console.warn(`[AutoPost] naturalnessReview: ${rv.score}/5 ${rv.problems.join(' / ')} → 作り直し userId=${userId} projectId=${project.id}`);
+        if (isDryRun()) console.log(`[DRY] 自然さの採点で落ちた文（試し生成のときだけ表示）:\n${naturalMain}`);
         noteReject('naturalnessReview', userId, threadsAccountId, postingTimeIndex,
           (await import('../shared/naturalnessRetryHint')).naturalnessRetryHint(rv.problems, identityHint),
           { detail: `${rv.score}/5 ${rv.problems.join(' / ')}`, gaveUp: lastAttempt, rejectedLines: rv.problems });
