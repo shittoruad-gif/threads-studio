@@ -173,6 +173,9 @@ export async function upsertUser(user: InsertUser): Promise<void> {
       updateSet.lastSignedIn = new Date();
     }
 
+    // ★2026-12-10 三上様：新しく始める方は「公開前の確認：オン」から（返事が無ければ予定の時間に公開＝本数は減らない）。
+    //   知らないうちに投稿が出ていた（つぐみ漢方堂様・さいとう接骨院様）ため。既にいる方の設定は変えない（insert のときだけ）。
+    (values as any).autoPostRequireApproval = true;
     await db.insert(users).values(values).onDuplicateKeyUpdate({
       set: updateSet,
     });
@@ -2521,6 +2524,7 @@ export async function createEmailUser(email: string, passwordHash: string, name?
     authProvider: 'email',
     loginMethod: 'email',
     lastSignedIn: new Date(),
+    autoPostRequireApproval: true, // ★2026-12-10 新しく始める方は公開前の確認オンから
   };
 
   await db.insert(users).values(user);
@@ -2597,6 +2601,7 @@ export async function createAgencyClient(params: {
     isDemoMode: false,
     parentAgencyUserId: params.agencyUserId,
     lastSignedIn: new Date(),
+    autoPostRequireApproval: true, // ★2026-12-10 新しく始める方は公開前の確認オンから
   };
   await db.insert(users).values(user);
 

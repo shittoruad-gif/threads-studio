@@ -100,9 +100,20 @@ export async function nudgeAfterConnect(userId: number, username: string): Promi
           "新しいアカウントで最初から多く投稿すると、Meta側の自動判定で本人確認や停止が起きやすいため、自動投稿は連携から5日間は1日1件、10日間は1日2件までに抑えます。減った分は11日目以降に1日＋1件（3件のご契約なら4件）で補い、30日間の合計はご契約どおり（3件×30日＝90件）になります。\n" +
           "この期間は、ご自身の手動投稿も1日1〜2件までがおすすめです。価格や「治る・歩けるようになった」などの結果の表現は入れません。\n\n";
     } catch { rampText = ""; }
+    // ★2026-12-10 三上様：投稿がいつ・どう出るかを、連携した時点で1回お知らせする
+    //   （知らないうちに1本目が公開されて「まだ投稿していないのにコメント？」となった・さいとう接骨院様 12/4）。
+    let publishText = "";
+    try {
+      const u: any = await db.getUserById(userId);
+      publishText = u?.autoPostRequireApproval
+        ? "■ 投稿は、公開の前にこのトークに届きます\n" +
+          "「書き直す」「見送る」のボタンで直せます。何もしなければ、予定の時間にそのまま公開されます。\n\n"
+        : "■ 投稿は、このあと自動で公開されます\n" +
+          "公開の前に中身を確かめたい場合は、このトークでお知らせください。\n\n";
+    } catch { publishText = ""; }
     const msgs = [
       { type: "text", text:
-        `Threads（@${r.username}）がつながりました。\n\n` + rampText +
+        `Threads（@${r.username}）がつながりました。\n\n` + publishText + rampText +
         "プロフィールを点検したところ、整えると見つけてもらいやすくなる点がありましたので、貼るだけの文章と一緒にお送りします。" },
       ...buildProfileAdviceMessages(r),
     ];

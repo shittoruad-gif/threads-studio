@@ -400,6 +400,13 @@ export const ANGLE_PRIOR: Readonly<Record<string, number>> = {
   reassurance: 0.75,
 };
 
+/** 地元の会話の実測の掛け率（そのアカウントで5本以上たまってから。0.6〜1.25） */
+export function localTalkPerformanceFactor(perf?: AnglePerformance): number {
+  const p = perf?.perAngle?.[LOCAL_TALK_ANGLE_ID];
+  if (!p || p.count < 5 || !(perf!.overallAvg > 0)) return 1;
+  return Math.min(1.25, Math.max(0.6, p.avgImpressions / perf!.overallAvg));
+}
+
 export function pickAngle(
   stats: Record<string, { good: number; bad: number }>,
   random: () => number = Math.random,
@@ -500,7 +507,10 @@ export function pickAngle(
   if (ltIndex >= 0 && pool.length > 1) {
     const s = stats[LOCAL_TALK_ANGLE_ID] ?? { good: 0, bad: 0 };
     const preference = Math.max(0.1, 1 + 0.6 * s.good - 0.5 * s.bad);
-    let share = Math.min(LOCAL_TALK.maxShare, Math.max(0, (opts.localTalkShare ?? LOCAL_TALK.share) * preference));
+    // ★2026-12-10 三上様「いろいろなパターンで出して、どれが反応がいいか見極めて、それを使うように」。
+    //   地元の会話だけ実測（見られた数）が効いていなかったので、そのアカウントの実測でも上げ下げする。
+    //   5本以上たまったら「地元の会話の平均 ÷ 全体の平均」を 0.6〜1.25 に収めて掛ける（見送り＝✕は上の preference で下がる）。
+    let share = Math.min(LOCAL_TALK.maxShare, Math.max(0, (opts.localTalkShare ?? LOCAL_TALK.share) * preference * localTalkPerformanceFactor(perf)));
     const kept = (a: PostAngle) => preferred.has(a.id) || experimentIds.has(a.id);
     const keptSum = pool.reduce((sum, a, i) => sum + (i !== ltIndex && kept(a) ? weights[i] : 0), 0);
     const restSum = pool.reduce((sum, a, i) => sum + (i !== ltIndex && !kept(a) ? weights[i] : 0), 0);
