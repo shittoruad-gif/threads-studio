@@ -7,7 +7,7 @@
  */
 import * as db from "./db";
 import { tryDocsBind } from "./docsBind";
-import { connectGuideImages, pinGuideImages, profileGuideImages, PASSWORD_HELP_BUTTON, PASSWORD_HELP_TEXT } from "./connectGuide";
+import { connectGuideImages, pinGuideImages, profileGuideImages, passwordGuideImages, PASSWORD_HELP_BUTTON, PASSWORD_HELP_TEXT } from "./connectGuide";
 import { CONNECT_MAIL_BUTTON } from "./connectMail";
 import { parseOwnerRuleMessage, parseOwnerRules, addOwnerRule, removeOwnerRule, OWNER_RULES } from "../shared/ownerRules";
 import { buildPostCards, textWithQuick, textWithChoices, parsePostback, fmtJst, REWRITE_KINDS, MENU_ITEMS, announceGuideText, wantsAnnounce, HELP_TOPICS, helpQuick, settingsQuick, settingsSummary, shouldClearPendingInput, planUpgradeExitText } from "./lineChat";
@@ -1495,7 +1495,7 @@ export async function handlePostback(lineUserId: string, data: string): Promise<
   if (q.m === "profile") return repliesForProfile(user.id);
   if (q.m === "connect") return repliesForConnect(user.id);
   // ★パスワードが分からない方へ：作り直し方（2026-12-04）
-  if (q.m === "pwhelp") return [textWithQuick(PASSWORD_HELP_TEXT, [CONNECT_MAIL_BUTTON, { label: "アカウント連携", data: "m=connect" }, { label: "担当者に聞く", data: "m=staff" }, ...MENU_HINT])];
+  if (q.m === "pwhelp") return [...passwordGuideImages(), textWithQuick(PASSWORD_HELP_TEXT, [CONNECT_MAIL_BUTTON, { label: "アカウント連携", data: "m=connect" }, { label: "担当者に聞く", data: "m=staff" }, ...MENU_HINT])];
   // ★連携のリンクを登録のメールに送る（スマホで見ている方が、パソコンで開けるように・2026-12-04）
   if (q.m === "connectmail") {
     const { sendConnectLinkMail } = await import("./connectMail");

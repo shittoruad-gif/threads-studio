@@ -31,6 +31,11 @@ export function pinGuideImages() { return [img(PIN_GUIDE_IMAGE_URL)]; }
 /** プロフィール文（自己紹介）の入れ方（実画面・1枚）。自己紹介の文を送る場面で文の前に付ける（2026-12-04） */
 export function profileGuideImages() { return [img(PROFILE_GUIDE_IMAGE_URL)]; }
 
+/** Threads（＝お店のInstagram）のパスワードが分からないときの作り直し方（実画面・1枚）。
+ *  「パスワードが分からない」ボタンの返事で文の前に付ける（2026-12-11 三上様「パスワードが分からないボタンにも画像を付けて」） */
+export const PASSWORD_GUIDE_IMAGE_URL = `${IMG_BASE}threads-password-guide.png`;
+export function passwordGuideImages() { return [img(PASSWORD_GUIDE_IMAGE_URL)]; }
+
 /** 週ごとのフォローなどで、次の工程に合う手順書（無ければ空） */
 export function guideImagesForStep(key: string | null | undefined) {
   const k = String(key ?? "");

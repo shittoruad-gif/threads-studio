@@ -34,3 +34,14 @@ describe("工程ごとの手順書", () => {
     expect(PASSWORD_HELP_TEXT).toContain("Instagram");
   });
 });
+
+import { passwordGuideImages, PASSWORD_GUIDE_IMAGE_URL } from "./connectGuide";
+describe("パスワードの手順書（画像）", () => {
+  it("1枚の https 画像で、Threadsのパスワードの手順書を指す", () => {
+    const m = passwordGuideImages();
+    expect(m).toHaveLength(1);
+    expect(m[0].type).toBe("image");
+    expect(m[0].originalContentUrl).toBe(PASSWORD_GUIDE_IMAGE_URL);
+    expect(PASSWORD_GUIDE_IMAGE_URL).toMatch(/^https:\/\/.+threads-password-guide\.png$/);
+  });
+});
