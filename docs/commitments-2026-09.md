@@ -906,3 +906,12 @@ FROM threadsAccounts ta WHERE ta.isActive=1 ORDER BY ta.id\""
 - 試験の型は3アカウントとも試験以外より平均表示が低い（玉島 87 vs 172・金光 100 vs 176・しっとる 12 vs 54）。
 - 累計不足（判断待ち）：@miraclelink2026 30／@doisekkotsuin 2／@autoshop_zero 38／@black_eyes_1896 33／お試し：@desire_6981 78・@shittoru.s 44・@tama.yurazoku 27・@tsurutaka_seikotsuin 73。
 - ピン留め確認 5アカウントすべて「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 3件（#80・#75・#63）。LINE 残り 4,270 通。ネタ帳：残り1件以下 14店。
+
+### 2026-12-13 朝の点検（日曜）
+- 本番は e914687＝origin/main の先頭と一致（Coolify デプロイ記録 finished 12/7 00:10 JST を ssh 経由で取得・コンテナのイメージタグでも確認・Up 6 days）。/api/health 200。AccountHealth 完了（32アカウント・restricted 0・missingAlerts 0）。ローカル main は文書のみ7コミット未push。
+- 昨日（12/12）の公開数で3件超：acc12 4・acc36 5（いずれも補填の設定どおり）。
+- 枠の補充：@doisekkotsuin 不足1 → 補充後1件（契約1日1件）／@matsusei5943 不足1 → 1本補充し3件（承認カード・「アスリートも愛用する医療機器」の言い回しが残る保証パス）／@tsugumi_kampo 不足1 → 補充0本（上限3・既存3）。
+- healthClaimGuard：user 5002（廿日市天神整体院）で2回（手術・薬なし断定／治る断定）→本文が短くなり公開せず。12/12 に続き2日連続。user 10043 で1回。
+- 不自然な投稿（スクリプト）：0件。試験の切り口：今日の公開前 0本。玉島「マシンが支える」表現 0件。
+- 累計不足（判断待ち）：@miraclelink2026 31／@doisekkotsuin 1／@autoshop_zero 38／@black_eyes_1896 33／お試し：@desire_6981 78・@shittoru.s 44・@tama.yurazoku 27・@tsurutaka_seikotsuin 73。@esthe_prestige_r は個別設定1日1件のまま。
+- ピン留め確認 5アカウントすべて「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 3件（#80・#75・#63）。LINE 残り 4,176 通。ネタ帳：残り1件以下 13店。
