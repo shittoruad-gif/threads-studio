@@ -812,8 +812,19 @@ export async function generateAutoPost(
       rulesForLocalTalkAccount = a;
       rulesForLocalTalk = parseOwnerRules(dryRunOwnerRules() ?? a?.ownerRules);
     } catch { rulesForLocalTalk = []; }
+    // ★ご本人が地元の会話に✕を付け続け、1本も公開していない方には作らない（shared/localTalk.ts localTalkRejectedByOwner・2026-12-13 acc37）
+    let localTalkRejected = false;
+    try {
+      if (threadsAccountId) {
+        const { localTalkRejectedByOwner, LOCAL_TALK_REJECT_DAYS } = await import('../shared/localTalk');
+        const v = await db.getLocalTalkVerdict(threadsAccountId, LOCAL_TALK_REJECT_DAYS);
+        localTalkRejected = localTalkRejectedByOwner(v);
+        if (localTalkRejected) console.log(`[AutoPost] 地元の会話は✕が続き公開0本のため作らない account=${threadsAccountId} ✕${v?.bad}・◯${v?.good}・公開${v?.posted}（直近${LOCAL_TALK_REJECT_DAYS}日）`);
+      }
+    } catch { localTalkRejected = false; }
     const excludeLocalTalk = (() => {
       if (localTalkOptedOut(userId)) return true;
+      if (localTalkRejected) return true;
       if (localTalkOptedOutByRules(rulesForLocalTalk)) return true;
       // ★自社の店（shared/localTalk.ts LOCAL_TALK_ACCOUNT_PLAN capped・12/4）：直近 everyN-1 本にあれば選ばない＝1日1本まで
       if (localTalkCapped(localTalkPlanFor(threadsAccountId), recentAngles)) return true;

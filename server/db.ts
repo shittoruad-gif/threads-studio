@@ -4382,6 +4382,28 @@ export async function getDislikedLocalTalks(accountId: number, days: number = 30
   }
 }
 
+/**
+ * 地元の会話（local_talk）への、ご本人の直近の反応（shared/localTalk.ts localTalkRejectedByOwner・2026-12-13）。
+ * bad＝✕の数、good＝◯の数、posted＝公開した本数。読めなければ null（＝止めない）。
+ */
+export async function getLocalTalkVerdict(accountId: number, days: number = 30): Promise<{ bad: number; good: number; posted: number } | null> {
+  const database = await getDb();
+  if (!database) return null;
+  try {
+    const rows: any = await database.execute(sql`
+      SELECT COALESCE(SUM(clientRating = 'bad'), 0) AS bad, COALESCE(SUM(clientRating = 'good'), 0) AS good,
+             COALESCE(SUM(status = 'posted'), 0) AS posted
+      FROM scheduledPosts
+      WHERE threadsAccountId = ${accountId} AND angle = 'local_talk'
+        AND createdAt >= DATE_SUB(NOW(), INTERVAL ${sql.raw(String(Math.max(1, Math.floor(days))))} DAY)`);
+    const r = ((rows as any)[0] ?? [])[0];
+    if (!r) return null;
+    return { bad: Number(r.bad) || 0, good: Number(r.good) || 0, posted: Number(r.posted) || 0 };
+  } catch {
+    return null;
+  }
+}
+
 export async function getRecentPostContents(accountId: number, limit: number = 10): Promise<string[]> {
   const database = await getDb();
   if (!database) return [];

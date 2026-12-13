@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { pickAngle, activeAngles, getAngle, POST_ANGLES } from "../shared/postAngles";
 import { checkAngle, ANGLE_REQUIREMENTS } from "../shared/angleGuard";
-import { LOCAL_TALK, LOCAL_TALK_ANGLE_ID, localTalkNote, localTalkPlaces, localTalkOptedOut, fixDistrictTownName } from "../shared/localTalk";
+import { LOCAL_TALK, LOCAL_TALK_ANGLE_ID, localTalkNote, localTalkPlaces, localTalkOptedOut, fixDistrictTownName, localTalkRejectedByOwner } from "../shared/localTalk";
 import { trialFor, LEARNING_ACCOUNTS, LOCAL_TALK_TRIAL } from "../shared/learningAccounts";
 import { endsWithQuestion, findAgreementQuestion, findBannedTic, findDeadEndTeaser, checkNaturalized } from "../shared/jpQualityGuard";
 import { NATURAL_STYLE_SKIP_ANGLES } from "../shared/naturalStyle";
@@ -378,5 +378,31 @@ describe('地名＋季節のあいさつ：土地の具体的な場面は止め�
     expect(findPlaceGreetingOpener('金沢の冬、雪が降ると車のフロントガラス凍りますよね。\nあれ、いつもどうやって溶かしてますか？', ['金沢'])).toBeNull();
     expect(findPlaceGreetingOpener('岐阜の冬の朝、車の窓が凍るのってあるあるですよね。', ['岐阜'])).toBeNull();
     expect(findPlaceGreetingOpener('廿日市もすっかり冬景色ですね。', ['廿日市'])).toBe('廿日市もすっかり冬景色ですね。');
+  });
+});
+
+
+describe("ご本人が✕を付け続け、1本も公開していない方には地元の会話を作らない（2026-12-13 夜間整備）", () => {
+  it("直近30日で✕4・◯0・公開0 → 作らない（6本すべてに✕を付けた方へ、保証パスの最後に地元の会話が届いていた）", () => {
+    expect(localTalkRejectedByOwner({ bad: 4, good: 0, posted: 0 })).toBe(true);
+    expect(localTalkRejectedByOwner({ bad: 3, good: 0, posted: 0 })).toBe(true);
+  });
+  it("✕が2回まで・◯がある・1本でも公開している方は今までどおり（✕は話題への✕で、形は使っている）", () => {
+    expect(localTalkRejectedByOwner({ bad: 2, good: 0, posted: 0 })).toBe(false);
+    expect(localTalkRejectedByOwner({ bad: 5, good: 1, posted: 0 })).toBe(false);
+    expect(localTalkRejectedByOwner({ bad: 7, good: 0, posted: 6 })).toBe(false);
+    expect(localTalkRejectedByOwner(null)).toBe(false);
+  });
+  it("止めた方は、✕で下がった割合に関係なく候補から外れる（pickAngle の excludeLocalTalk）", () => {
+    const stats = { [LOCAL_TALK_ANGLE_ID]: { good: 0, bad: 6 } };
+    for (let i = 0; i < 400; i++) {
+      const a = pickAngle(stats, Math.random, undefined as any, Date.now(), "store", { excludeLocalTalk: true });
+      expect(a?.id).not.toBe(LOCAL_TALK_ANGLE_ID);
+    }
+  });
+  it("スケジューラが excludeLocalTalk に入れている", () => {
+    const src = fs.readFileSync(path.join(__dirname, "autoPostScheduler.ts"), "utf8");
+    expect(src).toMatch(/getLocalTalkVerdict\(threadsAccountId/);
+    expect(src).toMatch(/if \(localTalkRejected\) return true;/);
   });
 });

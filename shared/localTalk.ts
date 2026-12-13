@@ -391,6 +391,23 @@ export function localTalkOptedOut(userId: number | null | undefined): boolean {
 }
 
 /**
+ * ご本人の✕で「地元の会話」を止めるか（2026-12-13 夜間整備 acc37）。
+ *
+ *   お知らせ（10/22）で「合わないと感じたら✕を付けてください。出にくくなります」とお伝えしているが、✕は割合を下げるだけで 0 にはならない。
+ *   お店の話がほかの検査で書けない日は、検査に当たりにくい地元の会話が保証パスの最後に選ばれ、
+ *   6本すべてに✕（公開0本）の方へ 12/6・12/9・12/11・12/12 と届いていた（地元の飲食店を尋ねる問いかけ）。
+ *   直近 days 日に✕が LOCAL_TALK_REJECT_MIN 回以上・◯が0・公開した地元の会話が0本なら、その方には作らない。
+ *   1本でも公開している方（✕は話題への✕で、形そのものは使っている＝acc25・acc33・acc34）は今までどおり。
+ *   ◯が付く・✕が期間から外れると自動で戻る。
+ */
+export const LOCAL_TALK_REJECT_MIN = 3;
+export const LOCAL_TALK_REJECT_DAYS = 30;
+export function localTalkRejectedByOwner(v: { bad: number; good: number; posted: number } | null | undefined): boolean {
+  if (!v) return false;
+  return Number(v.bad) >= LOCAL_TALK_REJECT_MIN && !(Number(v.good) > 0) && !(Number(v.posted) > 0);
+}
+
+/**
  * お客様が書き方の決まりで「地元の投稿はいらない」と決めているか（2026-10-21 お知らせ：
  * 「止めたいときは『決まり：地元の投稿はいらない』と送ってください」）。アカウントごと・コードの書き換えなしで止まる。
  */
