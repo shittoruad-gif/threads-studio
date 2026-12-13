@@ -6,6 +6,7 @@
  *   2. 自動タスクが動いているか（前回の実行時刻）
  *   3. 担当者の返信待ちになっているご質問
  *   4. 契約中なのに投稿が止まっている方
+ *   5. 前日の投稿の中身（何のお店か分からない・地元の会話が多い・悩みだけ・作り話の疑い。番号と数だけ）
  *
  * 使い方: node scripts/ops/daily-check.mjs
  * 認証は Coolify の env から取得するので、事前準備は不要。
@@ -132,6 +133,28 @@ async function main() {
     }
   } catch (e) {
     console.log(`\n■ ネタ帳: 取得できませんでした（${String(e).slice(0, 80)}）`);
+  }
+
+  // ── 2.7 前日の投稿の中身（2026-12-14 三上様「全体的におかしい。何のアカウントか分からない」）
+  //   契約中のアカウントの前日（JST）の公開分を数え、印の付いたアカウントだけ出す。本文は出さない（投稿の番号と数だけ）
+  try {
+    const au = await get('admin.postIdentityAudit');
+    const flagged = (au?.accounts || []).filter((a) => a.flagged);
+    console.log(`\n■ 前日（${au?.date}）の投稿の中身: 印 ${flagged.length}件／${(au?.accounts || []).length}アカウント`);
+    const ids = (xs) => (xs.length ? `（#${xs.join(' #')}）` : '');
+    for (const a of flagged) {
+      const parts = [];
+      if (a.identityApplies) parts.push(`何のお店か分からない ${a.noIdentityIds.length}/${a.total}${ids(a.noIdentityIds)}`);
+      if (a.localTalkIds.length > 0) parts.push(`地元の会話 ${a.localTalkIds.length}/${a.total}${ids(a.localTalkIds)}`);
+      if (a.worryOnlyIds.length > 0) parts.push(`悩みだけ ${a.worryOnlyIds.length}${ids(a.worryOnlyIds)}`);
+      if (a.fabricationIds.length > 0) parts.push(`★作り話の疑い ${a.fabricationIds.length}${ids(a.fabricationIds)}`);
+      console.log(`  account ${a.accountId} @${a.username}：${a.reasons.join('・')}`);
+      console.log(`    ${parts.join(' / ')}`);
+    }
+    if (flagged.length === 0) console.log('  なし');
+    else console.log('  → 作り話の疑いは本文を確かめて、本当に無かった話なら取り消しを検討。ほかは生成の検査（shared/businessIdentity.ts）で翌日以降に減るはず。続くアカウントは登録の業種・強みを見直す');
+  } catch (e) {
+    console.log(`\n■ 前日の投稿の中身: 取得できませんでした（${String(e).slice(0, 80)}）`);
   }
 
   // ── 3. 直近のご質問（自動応答が答えられているか）

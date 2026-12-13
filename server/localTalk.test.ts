@@ -43,9 +43,9 @@ describe("地元の会話：ふだんの生成での割合", () => {
     expect(getAngle(LOCAL_TALK_ANGLE_ID)?.label).toBe("地元の会話");
     expect(activeAngles(Date.now(), "store").map((a) => a.id)).toContain(LOCAL_TALK_ANGLE_ID);
   });
-  it("割合は1つの定数（LOCAL_TALK.share）で、約5本に2本（10/25 0.22→0.33・11/26 0.4）", () => {
-    expect(LOCAL_TALK.share).toBeGreaterThanOrEqual(0.37);
-    expect(LOCAL_TALK.share).toBeLessThanOrEqual(0.43);
+  it("割合は1つの定数（LOCAL_TALK.share）で、約10本に1本（10/25 0.22→0.33・11/26 0.4・12/14 0.1＝週2本の上限に合わせる）", () => {
+    expect(LOCAL_TALK.share).toBeGreaterThanOrEqual(0.08);
+    expect(LOCAL_TALK.share).toBeLessThanOrEqual(0.12);
     const s = shareOf(4000);
     expect(s).toBeGreaterThan(LOCAL_TALK.share - 0.03);
     expect(s).toBeLessThan(LOCAL_TALK.share + 0.03);
@@ -60,11 +60,11 @@ describe("地元の会話：ふだんの生成での割合", () => {
     expect(s).toBeGreaterThan(0.1);
     expect(s).toBeLessThan(LOCAL_TALK.share + 0.03);
   });
-  it("✕が多いと下がり、◯が多いと上がる（上限 0.5）", () => {
+  it("✕が多いと下がり、◯が多いと上がる（上限 maxShare＝0.15）", () => {
     expect(shareOf(3000, {}, { local_talk: { good: 0, bad: 2 } })).toBeLessThan(0.05);
     const up = shareOf(3000, {}, { local_talk: { good: 5, bad: 0 } });
-    expect(up).toBeGreaterThan(0.45);
-    expect(up).toBeLessThan(0.55);
+    expect(up).toBeGreaterThan(LOCAL_TALK.maxShare - 0.04);
+    expect(up).toBeLessThan(LOCAL_TALK.maxShare + 0.04);
   });
   it("使わないお店（地域なし・言い切りで終える方・求人）は 0、割合 0 で止まる、個人ブランディングでは出ない", () => {
     expect(shareOf(1000, { excludeLocalTalk: true })).toBe(0);

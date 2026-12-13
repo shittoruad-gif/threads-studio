@@ -22,6 +22,7 @@ describe("地元の会話の割合を実測で上げ下げする（2026-12-10）
       for (let i = 0; i < 4000; i++) if (pickAngle({}, rnd, p).id === "local_talk") n++;
       return n / 4000;
     };
-    expect(share(perf(20, 10))).toBeLessThan(share(perf(300, 10)) - 0.1);
+    // 12/14 割合を 0.1 に下げたので、差は比で見る（0.6倍 対 1.25倍）
+    expect(share(perf(20, 10))).toBeLessThan(share(perf(300, 10)) * 0.7);
   });
 });

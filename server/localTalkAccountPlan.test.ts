@@ -75,7 +75,7 @@ describe("自社の店の地元の会話は1日1本まで・町か体の話だ�
   it("上限はお客様のアカウントには掛からない（表に無い・acc25 は上限なし）", () => {
     expect(localTalkCapped(localTalkPlanFor(999999), [LT])).toBe(false);
     expect(localTalkCapped(localTalkPlanFor(25), [LT])).toBe(false);
-    expect(LOCAL_TALK.share).toBe(0.4);
+    expect(LOCAL_TALK.share).toBe(0.1); // 12/14 0.4→0.1（週2本の上限は shared/businessIdentity.ts）
   });
   it("5本ずつ作ると、玉島は1日にちょうど1本", () => {
     const plan = localTalkPlanFor(10)!;

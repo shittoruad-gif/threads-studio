@@ -4430,6 +4430,43 @@ export async function getRecentPostContents(accountId: number, limit: number = 1
 }
 
 /** 直近 days 日に公開した（または公開待ちの）自動・手動の投稿の本文（1行目の重なりの検査用・shared/accountStyle.ts） */
+/**
+ * そのアカウントの、期間内（scheduledAt）に予約・公開されている投稿（見送り・失敗は除く・3案の候補も除く）。
+ * 「何のお店か」の1日の本数と、地元の会話の週の本数を数えるため（shared/businessIdentity.ts・2026-12-14）。読むだけ。
+ */
+export async function getAccountPostsBetween(accountId: number, from: Date, to: Date): Promise<Array<{ id: number; content: string; angle: string | null; scheduledAt: Date | null }>> {
+  const database = await getDb();
+  if (!database) return [];
+  try {
+    const rows: any = await database.execute(sql`
+      SELECT id, postContent, angle, scheduledAt FROM scheduledPosts
+      WHERE threadsAccountId = ${accountId}
+        AND status IN ('posted','pending','awaiting_approval','processing')
+        AND choiceGroupId IS NULL
+        AND scheduledAt >= ${from} AND scheduledAt < ${to}
+      ORDER BY scheduledAt ASC LIMIT 500`);
+    return (((rows as any)[0] ?? []) as any[]).map((r) => ({
+      id: Number(r.id), content: String(r.postContent || ""), angle: r.angle ? String(r.angle) : null,
+      scheduledAt: r.scheduledAt ? new Date(r.scheduledAt) : null,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+/** お店のネタ帳の文をつないだもの（投稿に付いた実際の返信を含む・作り話の判定に使う）。読むだけ */
+export async function getProjectMaterialText(projectId: string): Promise<string> {
+  const database = await getDb();
+  if (!database) return "";
+  try {
+    const rows: any = await database.execute(sql`
+      SELECT content FROM materialItems WHERE projectId = ${projectId} ORDER BY id DESC LIMIT 300`);
+    return (((rows as any)[0] ?? []) as any[]).map((r) => String(r.content || "")).join("\n").slice(0, 60000);
+  } catch {
+    return "";
+  }
+}
+
 export async function getPostContentsSince(accountId: number, days: number): Promise<string[]> {
   const database = await getDb();
   if (!database) return [];

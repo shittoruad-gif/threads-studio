@@ -4238,6 +4238,52 @@ ${input.commentText}
       }
       return out;
     }),
+    // ★何のお店か分からない投稿・地元の会話の多さ・悩みだけ・作り話の疑いを、前日（JST）の公開分で数える
+    //   （shared/businessIdentity.ts・2026-12-14・朝の点検 scripts/ops/daily-check.mjs で使う）。読むだけ・本文は返さない（投稿の番号と数だけ）
+    postIdentityAudit: adminProcedure
+      .input(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).optional())
+      .query(async ({ input }) => {
+        const database = await db.getDb();
+        if (!database) return { date: '', accounts: [] as any[] };
+        const { sql } = await import('drizzle-orm');
+        const bi = await import('../shared/businessIdentity');
+        const { strictAccount } = await import('../shared/accountStyle');
+        const JST = 9 * 3600_000;
+        const ymd = input?.date ?? new Date(Date.now() + JST - 86400_000).toISOString().slice(0, 10);
+        const start = new Date(Date.parse(`${ymd}T00:00:00+09:00`));
+        const end = new Date(start.getTime() + 86400_000);
+        const rows: any = await database.execute(sql`
+          SELECT sp.id, sp.threadsAccountId acc, sp.postContent, sp.angle, sp.projectId, ta.threadsUsername username,
+                 p.businessType, p.storeName, p.strength, p.usp, p.catchphrase, p.area, p.mode, p.localTerms, p.target,
+                 p.proof, p.belief, p.customerWords, p.counselingResult,
+                 (SELECT COUNT(*) FROM subscriptions s WHERE s.userId = sp.userId AND s.planId <> 'free'
+                    AND s.status IN ('active','trialing','past_due')) paying
+          FROM scheduledPosts sp
+          JOIN threadsAccounts ta ON ta.id = sp.threadsAccountId
+          JOIN projects p ON p.id = sp.projectId
+          WHERE sp.status = 'posted' AND sp.source = 'auto' AND ta.isActive = 1
+            AND sp.postedAt >= ${start} AND sp.postedAt < ${end}
+          ORDER BY sp.id ASC LIMIT 2000`);
+        const by = new Map<number, any[]>();
+        for (const r of ((rows as any)[0] ?? []) as any[]) {
+          if (!(Number(r.paying) > 0) && !strictAccount(Number(r.acc))) continue;
+          const list = by.get(Number(r.acc)) ?? [];
+          list.push(r);
+          by.set(Number(r.acc), list);
+        }
+        const accounts: any[] = [];
+        for (const [acc, list] of Array.from(by.entries())) {
+          const p = list[0];
+          const registered = [p.storeName, p.businessType, p.area, p.localTerms, p.target, p.strength, p.proof, p.usp,
+            p.catchphrase, p.belief, p.customerWords, p.counselingResult].filter(Boolean).join('\n');
+          const source = await db.getProjectMaterialText(String(p.projectId)).catch(() => '');
+          const a = bi.auditAccountPosts(
+            list.map((x) => ({ id: Number(x.id), content: String(x.postContent ?? ''), angle: x.angle ? String(x.angle) : null })),
+            p, registered, source);
+          accounts.push({ accountId: acc, username: String(p.username ?? ''), identityApplies: bi.identityApplies(p), ...a });
+        }
+        return { date: ymd, accounts };
+      }),
     repeatDecliners: adminProcedure
       .query(async () => {
         const { listRepeatDecliners } = await import('./declineFollowup');

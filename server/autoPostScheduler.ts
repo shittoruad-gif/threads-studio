@@ -27,6 +27,7 @@ import { pickRotatingTopic, usedInRecentPosts } from "../shared/topicRotation";
 import { trialRules, inLearning, isUncappedAccount } from "../shared/learningAccounts";
 import { isTreeDesignKey } from "../shared/treeDesign";
 import { bannedRuleFor, scrubProjectForAccount, findAccountBannedWord, accountBannedNote } from "../shared/accountBannedWords";
+import * as bizId from "../shared/businessIdentity";
 import { LOCAL_TALK_ANGLE_ID, localTalkNote, localTalkPlaces, localTalkOptedOut, localTalkOptedOutByRules, recentSeasonFoodTalk, recentLocalTalks, usedLocalTalkOpeners, localTalkPlanFor, localTalkDue, localTalkCapped, offTopicLocalTalk } from "../shared/localTalk";
 
 /**
@@ -208,6 +209,11 @@ function findForeignRegionWords(
  * キー＝ユーザー:アカウント:枠。作り直しループが読んで generateAutoPost の retryHint に渡す。
  */
 const lastRejectReason = new Map<string, string>();
+/**
+ * アカウントごとの1日の契約の本数（朝・夜の生成ループが入れる）。「何のお店か」の1日の割り当て（shared/businessIdentity.ts）に使う。
+ * 入っていないとき（3案・試し生成など）は3本として数える。
+ */
+const slotsPerDayByAccount = new Map<number, number>();
 const rejectKey = (userId: number, accountId: number, slot: number) => `${userId}:${accountId}:${slot}`;
 /** 試し生成のスクリプトが、本番の作り直しループと同じく前回の理由を次へ渡すための読み出し口（読むだけ） */
 export function lastRejectHintFor(userId: number, accountId: number, slot: number): string | null {
@@ -716,6 +722,9 @@ export async function generateAutoPost(
   //   ◯が付いた切り口は出やすく、✕が付いた切り口は出にくくなる（完全にゼロにはしない）。
   let angle: ReturnType<typeof pickAngle> | null = null;
   let lowReaction = false;
+  // ★何のお店か（shared/businessIdentity.ts・2026-12-14）：お店がしていることの言葉と、この回に必要か
+  let serviceWords: string[] = [];
+  let identityNeeded = false;
   let preferenceNote = '';
   let likedSamples: string[] = [];
   let dislikedSamples: string[] = [];
@@ -822,8 +831,29 @@ export async function generateAutoPost(
         if (localTalkRejected) console.log(`[AutoPost] 地元の会話は✕が続き公開0本のため作らない account=${threadsAccountId} ✕${v?.bad}・◯${v?.good}・公開${v?.posted}（直近${LOCAL_TALK_REJECT_DAYS}日）`);
       }
     } catch { localTalkRejected = false; }
+    // ★「何のお店か」が伝わる投稿を1日の2/3以上にする・地元の会話は直近7日で2本まで（shared/businessIdentity.ts・2026-12-14
+    //   三上様「全体的におかしい。自社の店のアカウントが何のアカウントか分からない」）。その日に予約・公開済みの本文と、週の地元の会話を数える
+    serviceWords = bizId.identityApplies(project as any) ? bizId.coreServiceWords(project as any) : [];
+    let localTalkWeekCapped = false;
+    if (threadsAccountId) {
+      try {
+        const plannedAt = fixedScheduledAt ?? getNextPostingTime(postingTimeIndex, bestHours);
+        const { end } = bizId.jstDayRange(plannedAt);
+        const around = await db.getAccountPostsBetween(threadsAccountId, new Date(end.getTime() - bizId.LOCAL_TALK_WEEKLY_DAYS * 86400_000), end);
+        const { dayTexts, localTalkInWeek } = bizId.dayAndWeekCounts(around, plannedAt);
+        localTalkWeekCapped = bizId.localTalkWeeklyCapped(localTalkInWeek);
+        // 3案（ご本人が選ぶ）と◯✕アンケートの案づくりでは割り当てを数えない（指示だけ入れる）
+        identityNeeded = serviceWords.length > 0 && !opts.collect
+          && bizId.identityRequiredNow(dayTexts, serviceWords, slotsPerDayByAccount.get(threadsAccountId) ?? 3);
+        if (identityNeeded || localTalkWeekCapped) {
+          console.log(`[AutoPost] 何のお店か${identityNeeded ? '必須' : '任意'}・地元の会話 週${localTalkInWeek}本${localTalkWeekCapped ? '（上限）' : ''} account=${threadsAccountId} 今日${dayTexts.length}本`);
+        }
+      } catch (e) { console.warn(`[AutoPost] 何のお店かの割り当てを数えられませんでした account=${threadsAccountId}: ${(e as Error)?.message}`); }
+    }
     const excludeLocalTalk = (() => {
       if (localTalkOptedOut(userId)) return true;
+      // 地元の会話は週2本まで・「何のお店か」が必要な回は地元の会話にしない（地元の会話は宣伝の言葉を書かない形のため）
+      if (localTalkWeekCapped || identityNeeded) return true;
       if (localTalkRejected) return true;
       if (localTalkOptedOutByRules(rulesForLocalTalk)) return true;
       // ★自社の店（shared/localTalk.ts LOCAL_TALK_ACCOUNT_PLAN capped・12/4）：直近 everyN-1 本にあれば選ばない＝1日1本まで
@@ -1716,6 +1746,8 @@ export async function generateAutoPost(
           + (await import('../shared/accountRecovery')).recoveryNoteFor(threadsAccountId)
           // ★アカウントごとの書き方の決まり（自社の学習用アカウントだけ・shared/accountStyle.ts・2026-11-24）
           + (await import('../shared/accountStyle')).accountStyleNote(threadsAccountId)
+          // ★何のお店か（shared/businessIdentity.ts・2026-12-14）。その日の割り当てで必要な回だけ
+          + (identityNeeded && !localTalkTurn ? bizId.identityNote(serviceWords, project.area) : '')
           // ★個人モードの上書きは最末尾（末尾の指示が最も遵守されやすい）
           + (personal ? personalModePromptOverride() : '')
           // ★地元の会話の回（2026-10-18・shared/localTalk.ts）。長さ・絵文字・締めの共通指示より後ろ＝より優先。
@@ -2750,6 +2782,77 @@ export async function generateAutoPost(
       }
     }
 
+    // ★何のお店か・悩みだけ・地元の会話の中身・登録に無いやりとりとメニュー（shared/businessIdentity.ts・2026-12-14）。
+    //   決まった言葉と文字列の一致だけで見る（通信しない）。
+    //   様子がおかしいときは、本番の環境変数 GUARD_SHADOW に worryOnly,localTalkUnrelated,businessIdentity を並べると
+    //   止めずに記録だけになる（作り話の2つ＝fabricatedInteraction・unregisteredMenu は常に止める）。
+    const shadowed = (name: string, detail: string): boolean => {
+      if (!guardShadow(name)) return false;
+      if (!isDryRun()) void db.recordPostReject({ userId, threadsAccountId, guard: `${name}Shadow`, detail, gaveUp: false }).catch(() => undefined);
+      return true;
+    };
+    {
+      const regText = [project.storeName, project.businessType, project.area, (project as any).localTerms, (project as any).target,
+        (project as any).mainProblem, project.strength, project.proof, (project as any).usp, (project as any).catchphrase,
+        (project as any).belief, (project as any).customerWords, (project as any).n1Customer, (project as any).counselingResult,
+        ledgerItem ? ledgerItem.content : ''].filter(Boolean).join('\n');
+      // 登録に無い読み手とのやりとり（「〜と返信をいただきました」）・メニュー：作り話なので、最後の1回・保証パスでも出さない
+      const materialText = await db.getProjectMaterialText(String(project.id)).catch(() => '');
+      const fakeTalk = bizId.fabricatedInteraction(fullContent, regText, materialText);
+      const fakeMenu = fakeTalk ? null : bizId.unregisteredMenu(fullContent, regText);
+      if (fakeTalk || fakeMenu) {
+        console.warn(`[AutoPost] businessIdentity: 登録に無い${fakeTalk ? 'やりとり' : 'メニュー'} → ${lastAttempt ? '公開しない' : '作り直し'} account=${threadsAccountId}`);
+        noteReject(fakeTalk ? 'fabricatedInteraction' : 'unregisteredMenu', userId, threadsAccountId, postingTimeIndex,
+          fakeTalk
+            ? `- 「${fakeTalk.slice(0, 40)}」のような、読んだ方から返信・コメントをもらった話は、実際にもらったもの（今日のネタに書かれたもの）だけ書く。無いやりとりを作らない。`
+            : `- 「${fakeMenu}」は登録に無いメニュー。登録にあるメニュー・サービスだけを書く。`,
+          { detail: (fakeTalk ?? fakeMenu ?? '').slice(0, 80), gaveUp: lastAttempt });
+        return false;
+      }
+      if (localTalkTurn) {
+        // 地元の言葉の意味を当て推量して「笑」で締める冗談は、質問として意味が通らない
+        if (bizId.localTalkJoke(fullContent)) {
+          noteReject('localTalkJoke', userId, threadsAccountId, postingTimeIndex,
+            '- 地元の言葉の意味を自分で当て推量して「笑」で締める冗談になっている。意味を決めつけず、地元の人に「どう言いますか？」「どこですか？」と素直に1つ聞く形にする。',
+            { detail: fullContent.slice(0, 60), gaveUp: lastAttempt });
+          return false;
+        }
+        // 地名・地元の名前のある場所にもお店の世界にも触れない雑談（どの町・どの店でも言える）は作り直す。最後の1回は通す（枠は空けない）
+        const { identityTokens } = await import('../shared/identityGuard');
+        const placesHere = [...localTalkPlaces(project.area, approvedLocalTerms(project)), ...identityTokens(project)];
+        if (!lastAttempt && serviceWords.length > 0
+            && bizId.localTalkUnrelated(fullContent, placesHere, serviceWords, bizId.isBodyBusiness(project.businessType))
+            && !shadowed('localTalkUnrelated', fullContent.slice(0, 60))) {
+          noteReject('localTalkUnrelated', userId, threadsAccountId, postingTimeIndex,
+            '- 町ともお店の世界とも関係のない、どこでも言える雑談になっている。地元の場所・名物・言い方を名前を出して聞くか、お店の世界（お客様の暮らしの中のこと）に関わることを1つ聞く。',
+            { detail: fullContent.slice(0, 60) });
+          return false;
+        }
+      }
+      const exemptShape = localTalkTurn || !!opts.feature || !!opts.learningTrial;
+      // 悩み・気分だけで終わる投稿（第15回：悩みと解決の組が来店につながる）。最後の1回・保証パスは通す（枠は空けない）
+      if (!exemptShape && serviceWords.length > 0 && !lastAttempt && !guarantee
+          && bizId.worryOnly(fullContent, serviceWords, [project.storeName ?? ''])
+          && !shadowed('worryOnly', fullContent.slice(0, 60))) {
+        noteReject('worryOnly', userId, threadsAccountId, postingTimeIndex, bizId.worryOnlyRetryHint(serviceWords),
+          { detail: fullContent.slice(0, 60) });
+        return false;
+      }
+      // その日の割り当てで「何のお店か」が必要な回（第8回：何の施術をどうやっているか伝わらないと集客できない）
+      if (identityNeeded && !localTalkTurn && !bizId.hasBusinessIdentity(fullContent, serviceWords)) {
+        if (!lastAttempt && !guarantee) {
+          if (!shadowed('businessIdentity', serviceWords.slice(0, 4).join('／'))) {
+            noteReject('businessIdentity', userId, threadsAccountId, postingTimeIndex, bizId.identityRetryHint(serviceWords),
+              { detail: serviceWords.slice(0, 4).join('／') });
+            return false;
+          }
+        } else if (!isDryRun()) {
+          // 最後の1回・保証パスは枠を空けないため通す（記録だけ残し、朝の点検で数える）
+          void db.recordPostReject({ userId, threadsAccountId, guard: 'businessIdentityShadow', detail: '最後の1回のため何のお店かの言葉なしで通した', gaveUp: false }).catch(() => undefined);
+        }
+      }
+    }
+
     // ★自社アカウント（strictAccount）は最後の1回でも通さない（2026-11-26「過去のNGが出てくる」）
     const strictHere = threadsAccountId ? (await import('../shared/accountStyle')).strictAccount(threadsAccountId) : false;
     // ★自社の店の地元の会話は、町とも体とも関係のない話にしない（12/4 三上様「全然関係のなさすぎる投稿ばかり」）。最後の1回でも通さない
@@ -3199,6 +3302,7 @@ export async function processAutoPostGeneration(opts: AutoPostRunOptions = {}): 
           //   品質チェックで3回落ちて枠ごと消えた分は、翌朝の生成で＋1〜2件にして届ける。
           //   手動の補填（extraPosts*）と合わせて1日＋2件まで。当日補充のときは足さない（朝に足した分と二重になる）。
           const contractCount = Math.min(getPostCount(eff.autoPostFrequency), maxPerDay);
+          slotsPerDayByAccount.set(account.id, Math.max(1, contractCount));
           let carried = 0;
           // ★前の晩の回（forTomorrow）では足さない。届かなかった枠は翌朝6時の回が「今日の不足」として作り直す
           if (!opts.fillToday && !opts.forTomorrow && !capReached) {
@@ -3609,7 +3713,17 @@ export async function processAutoPostGeneration(opts: AutoPostRunOptions = {}): 
               for (let k = 1; k <= 2 && !success; k++) {
                 if (await slotAlreadySaved()) { success = true; break; }
                 const recentNow = await db.getRecentAngles(account.id, 12).catch(() => [] as string[]);
-                const useLocal = k === 2 && !localTalkCapped(localTalkPlanFor(account.id), recentNow);
+                // 地元の会話は直近7日で2本まで（shared/businessIdentity.ts・2026-12-14）
+                const ltWeek = await (async () => {
+                  try {
+                    const bi = await import('../shared/businessIdentity');
+                    const at = slotTimeFor(i) ?? new Date();
+                    const { end } = bi.jstDayRange(at);
+                    const rows = await db.getAccountPostsBetween(account.id, new Date(end.getTime() - bi.LOCAL_TALK_WEEKLY_DAYS * 86400_000), end);
+                    return bi.localTalkWeeklyCapped(bi.dayAndWeekCounts(rows, at).localTalkInWeek);
+                  } catch { return true; }
+                })();
+                const useLocal = k === 2 && !ltWeek && !localTalkCapped(localTalkPlanFor(account.id), recentNow);
                 console.log(`[AutoPost] 自社アカウント：${useLocal ? '地元への問いかけ' : '体の使い方のコツ'}で作り直し ${k}/2 account=${account.id} slot=${i}`);
                 success = await generateAutoPost(
                   user.id, project, typeIdx, purposeIdx, account.id, i,
