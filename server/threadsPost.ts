@@ -237,6 +237,22 @@ async function waitForContainerReady(
  * メディアコンテナを公開する。Threads が「まだ存在しない（code:24）」等の
  * 一時的エラーを返すことがあるため、指数バックオフで数回リトライする。
  */
+/**
+ * 公開の段階のエラーが一時的なものか。
+ * ★2026-12-14 朝 05:03〜06:08 に6アカウント（acc10・28・37・43・44・45）の公開が
+ *   「An unknown error has occurred.（code 1・type は OAuthException）」で1回で失敗扱いになった。
+ *   6本とも Threads 上には出ていなかった（12/14 夜に本文で照合）。下書きを作る段階は code 1・2 をやり直していたが、
+ *   公開の段階には無かった。type が OAuthException でも code 1・2 はトークンの問題ではない。
+ */
+export function isTransientPublishError(msg: string): boolean {
+  if (/does not exist|code\D*24|is_transient\D*true|処理中|temporarily|timeout/i.test(msg)) return true;
+  if (/unknown error|unexpected error/i.test(msg)) return true;
+  return /"code"\s*:\s*[12]\b/.test(msg);
+}
+
+/** 公開のやり直しの待ち時間の基準（テストで 0 にする） */
+export const PUBLISH_RETRY_BASE_MS = { value: 1500 };
+
 async function publishWithRetry(
   threadsUserId: string,
   creationId: string,
@@ -251,11 +267,22 @@ async function publishWithRetry(
       lastErr = err;
       const msg = String(err?.message || err);
       // 「存在しない(code:24)」や transient は、コンテナ処理完了待ちでリトライ
-      const isTransient = /does not exist|code\D*24|is_transient\D*true|処理中|temporarily|timeout/i.test(msg);
-      if (!isTransient || i === attempts - 1) throw err;
+      if (!isTransientPublishError(msg) || i === attempts - 1) throw err;
+      // ★二重投稿を避ける：エラーが返っても実は公開されていることがある。
+      //   同じ下書き（creation_id）は2回公開されないが、念のため PUBLISHED なら公開し直さない。
+      try {
+        const st = await getContainerStatus(creationId, accessToken);
+        if ((st.status || "").toUpperCase() === "PUBLISHED") {
+          throw new Error(`公開の返事はエラーでしたが、Threads上では公開済みです（やり直しません）: ${msg}`);
+        }
+      } catch (e: any) {
+        if (/公開済みです/.test(String(e?.message))) throw e;
+        // 状態が取れないときは、下の待ち（FINISHED 待ち）に任せる
+      }
+      console.warn(`[ThreadsPost] 公開が一時的なエラー（${i + 1}回目）→ やり直す: ${msg.slice(0, 160)}`);
       // 公開前にもう一度 FINISHED を待ってから再試行
       await waitForContainerReady(creationId, accessToken, { maxWaitMs: 15000, intervalMs: 2000 });
-      await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
+      await new Promise((r) => setTimeout(r, PUBLISH_RETRY_BASE_MS.value * (i + 1)));
     }
   }
   throw lastErr;

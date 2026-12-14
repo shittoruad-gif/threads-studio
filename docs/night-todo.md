@@ -7,6 +7,20 @@
 > 過去の経緯は `git log docs/night-todo.md` から追える。ここには **これからやること** と
 > **忘れると事故になること** だけを残す。
 
+## 2026-12-14 夜（夜間整備）：朝6時の回で6本が Threads の「unknown error（code 1）」で1回で失敗扱いになっていた
+
+- 何が起きていたか：12/14 05:03〜06:08 に acc10・28・37・43・44・45 の6本が、公開（threads_publish）の段階で
+  「An unknown error has occurred.（code 1・type OAuthException）」を受けて failed。下書きを作る段階は code 1・2 をやり直していたが（11/24）、公開の段階は code 24 等しかやり直していなかった。
+  6本とも Threads 上には出ていない（各アカウントの直近15本と本文の中ほどで照合・二重投稿なし）。同じ日のほかの枠は出ており、本数の不足は各1本。
+- 直したこと：`server/threadsPost.ts isTransientPublishError` で code 1・2／unknown・unexpected error も公開をやり直す（最大4回）。
+  やり直す前に下書きの状態を見て PUBLISHED なら公開し直さない（二重投稿を防ぐ）。トークン切れ（190）・Invalid parameter（100）は今までどおり1回で失敗。
+  テスト `server/threadsPublishRetry.test.ts` 4件。tsc エラーなし・全体 2428件通過・安全運用 106件通過。
+- 明朝に見ること：`docker logs | grep "公開が一時的なエラー"` の件数と、failed に unknown error が残っていないか。
+- そのほか：ご質問 48時間0件。ご要望の未返信は #36 のみ。運営確認の印は awaiting_approval のみ（ご本人の操作待ち）。
+  作り直しの理由（24時間）：identityGuard 63・naturalnessReview 18・voiceGuard 1。
+- 見送り続き：acc43 REVIVE・acc28 DESIRE を再検索したが公式サイトなし＝HPなし（変わらず）。acc37 は方向性を伺うかの判断待ち、acc25 はHPなし。
+- ローカルQA（画面の通し確認）は回していない：今夜の変更は投稿の公開処理の中だけで画面・LINEは変えていない。ディスクの空き約1GB。
+
 ## 2026-12-13 夜（夜間整備）：接骨院で「ケガ」「身体」が使用禁止の言葉になり、✕を付け続けた「地元の会話」だけが届いていた（acc37）
 
 - 何が起きていたか：acc37（1日1本・承認あり）は直近7日の見送り9回。見送った投稿に共通する言葉として「身体・ケガ・サポート」が
