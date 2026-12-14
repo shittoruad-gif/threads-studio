@@ -138,7 +138,7 @@ async function main() {
   // ── 2.7 前日の投稿の中身（2026-12-14 三上様「全体的におかしい。何のアカウントか分からない」）
   //   契約中のアカウントの前日（JST）の公開分を数え、印の付いたアカウントだけ出す。本文は出さない（投稿の番号と数だけ）
   try {
-    const au = await get('admin.postIdentityAudit');
+    const au = await get('admin.postIdentityAudit', {});
     const flagged = (au?.accounts || []).filter((a) => a.flagged);
     console.log(`\n■ 前日（${au?.date}）の投稿の中身: 印 ${flagged.length}件／${(au?.accounts || []).length}アカウント`);
     const ids = (xs) => (xs.length ? `（#${xs.join(' #')}）` : '');
