@@ -935,3 +935,13 @@ FROM threadsAccounts ta WHERE ta.isActive=1 ORDER BY ta.id\""
 - 不自然な投稿（スクリプト）：0件。試験の切り口：今日の公開前（#8935 金光 warning ほか）を読み取り消しなし。玉島「マシンが支える」表現 0件。
 - 累計不足（判断待ち）：@miraclelink2026 33／@doisekkotsuin 1／@autoshop_zero 41／@black_eyes_1896 33／@tsurutaka_seikotsuin 73／お試し：@desire_6981 79・@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。
 - ピン留め確認 5アカウントすべて「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 3件（#80・#75・#63）。LINE 残り 4,035 通。ネタ帳：残り1件以下 15店。
+
+### 2026-12-16 朝の点検（水曜）
+- 本番は 7273f13＝origin/main の先頭と一致（Coolify デプロイ記録 12/16 00:10 JST 完了）。/api/health 200。AccountHealth 完了（32アカウント・restricted 0・missingAlerts 1）。Coolify API は ssh 経由で取得（:8000 は外から閉じている）。
+- ★@moveact_seitai：直近3日の公開8件のうち1件が Threads 上から消えている → 冷却（12/23まで1日1件・今日の残り2件は翌日へ・自社のため補填なし）。
+- 昨日（12/15）の公開数で3件超：@shittoru_official 5・@saito_turuma 4・@revive_kurashiki02 4（いずれも補填の設定どおり）。
+- 枠の補充：@tsugumi_kampo 不足1 → --fill は直近と同じ文で書けず0本（明日の生成で自動補填）。今日の本数3件。
+- healthClaimGuard（14時間）：user 15296（どい接骨院）2回＝「痛みの消失」→本文が短くなり公開せず（3日連続）。user 3200・556・5002 各1回。
+- 不自然な投稿（スクリプト）：0件。試験の切り口：今日の公開前（#9010・#9021 しっとる）と昨日の #8935 を読み取り消しなし。玉島「マシンが支える」表現 0件。
+- 累計不足（判断待ち）：@miraclelink2026 34／@autoshop_zero 41／@black_eyes_1896 33／@tsurutaka_seikotsuin 73／お試し：@desire_6981 79・@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。
+- ピン留め確認 5アカウントすべて「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 3件（#80・#75・#63）。LINE 残り 3,970 通。ネタ帳：残り1件以下 16店。
