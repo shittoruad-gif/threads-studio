@@ -37,6 +37,15 @@ export function isOneSpotSlot(accountId: number, slotIndex: number, contractCoun
   return inOneSpot(accountId, now) && slotIndex === postCount - 1 && slotIndex >= contractCount;
 }
 
+/**
+ * 人から聞いた話・読み手とのやりとりを書いた投稿（「〜と教えてもらいました」「〜と返信をいただいた」）。
+ * 1か所変えると、言われていない中身に変わって作り話になるので、元にしない
+ * （2026-12-15 金光：「マクドナルドの建設中の立看板と教えてもらいました」→「コンビニのオープン前の立看板」に変えて公開していた）。
+ */
+export function reportsOthersWords(text: string): boolean {
+  return /(教えてもら|教えていただ|教えて頂|と言われ|って言われ|と聞きまし|返信|コメント|リプ|DM|メッセージ(を|が)?(いただ|もら|頂)|お声|声をいただ|聞いたら|質問したら|尋ねたら)/.test(String(text ?? ""));
+}
+
 const chars = (s: string) => Array.from(String(s ?? ""));
 
 /**

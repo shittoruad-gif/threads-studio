@@ -8,7 +8,7 @@
 import { sql } from "drizzle-orm";
 import { getDb } from "./db";
 import { selectHitCandidates } from "../shared/hitPatterns";
-import { ONE_SPOT, ONE_SPOT_LABEL, SEASON_RE, applyOneSpot, nextSpot, oneSpotIntroducedTic, stripSignature, type OneSpot } from "../shared/oneSpotVariant";
+import { ONE_SPOT, ONE_SPOT_LABEL, SEASON_RE, reportsOthersWords, applyOneSpot, nextSpot, oneSpotIntroducedTic, stripSignature, type OneSpot } from "../shared/oneSpotVariant";
 
 export type OneSpotSource = { threadsPostId: string; text: string; impressions: number; ratio: number; spot: OneSpot };
 
@@ -35,7 +35,7 @@ export async function pickOneSpotSource(accountId: number): Promise<OneSpotSourc
     if (a < ONE_SPOT.minSourceAgeDays || a > ONE_SPOT.maxSourceAgeDays) continue;
     if (variantTexts.has(h.text.trim())) continue;
     const text = stripSignature(h.text);
-    if (variantTexts.has(text.trim()) || SEASON_RE.test(text)) continue;
+    if (variantTexts.has(text.trim()) || SEASON_RE.test(text) || reportsOthersWords(text)) continue;
     const mine = used.filter((u) => String(u.s) === h.threadsPostId);
     if (mine.some((u) => Number(u.ageDays) < ONE_SPOT.gapDaysPerSource)) continue;
     const lineCount = text.split("\n").filter((l) => l.trim()).length;

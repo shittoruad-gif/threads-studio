@@ -207,6 +207,8 @@ export function worryOnlyRetryHint(words: readonly string[]): string {
 
 // 読み手とのやりとりだけを見る（お客様の声・感想は作り話チェック＝shared/fabricationCheck.ts の受け持ち）
 const INTERACTION = /(返信|コメント|リプライ|リプ|DM|ダイレクトメッセージ|メッセージ)(を|が|で|も)?[^。！？!?\n]{0,12}?(いただき|頂き|いただい|頂い|もらい|もらっ|貰い|貰っ|くださっ|くれ|届き|届い|来まし|きまし|ありまし|寄せられ|多数)/;
+/** 「聞いたら〜と教えてもらいました」：人に聞いて答えをもらった話（2026-12-15 金光で、無い答えを書いていた） */
+const HEARSAY = /(質問し|聞い|尋ね|たずね)たら[^。！？!?\n]{0,30}?(教えてもらい|教えてもらっ|教えていただ|教えて頂|と言われ|って言われ|と返ってき)/;
 /** 頼む・仮定・未来の言い方（作り話ではない） */
 const INTERACTION_ASK = /(ください|下さい|くださいね|お待ち|待って|ぜひ|ませんか|ましょう|[？?]\s*$)/;
 /** やりとりの言葉のすぐ後ろが仮定・願い（「コメントをいただけたら」「もらえると嬉しい」） */
@@ -237,7 +239,7 @@ export function fabricatedInteraction(text: string, registered: string, source: 
   const reg = norm(registered);
   const src = norm(source);
   for (const s of sentencesOf(text)) {
-    const m = s.match(INTERACTION);
+    const m = s.match(INTERACTION) ?? s.match(HEARSAY);
     if (!m) continue;
     if (INTERACTION_ASK.test(s)) continue;
     if (INTERACTION_IF.test(s.slice((m.index ?? 0) + m[0].length))) continue;

@@ -3575,7 +3575,16 @@ export async function processAutoPostGeneration(opts: AutoPostRunOptions = {}): 
               if (!opts.fillToday && !learningTrial && os.isOneSpotSlot(account.id, i, contractCount, postCount)) {
                 const osv = await import('./oneSpotVariant');
                 const source = await osv.pickOneSpotSource(account.id);
-                const made = source ? await osv.makeOneSpotVariant(source) : null;
+                let made = source ? await osv.makeOneSpotVariant(source) : null;
+                // 何のお店か分からない投稿は1か所変えでも出さない（2026-12-15 金光の雑談が検査を通らずに出ていた）
+                if (made) {
+                  const bi = await import('../shared/businessIdentity');
+                  const words = bi.coreServiceWords(project as any);
+                  if (bi.identityApplies(project as any) && words.length > 0 && !bi.hasBusinessIdentity(made.text, words)) {
+                    console.log(`[AutoPost] 1か所変え：何のお店か入っていないので使わない account=${account.id}`);
+                    made = null;
+                  }
+                }
                 if (source && made && !(await slotAlreadySaved())) {
                   const postId = await db.createScheduledPostReturningId({
                     userId: user.id,

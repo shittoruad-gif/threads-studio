@@ -186,3 +186,18 @@ describe("朝の点検の集計（文は返さない）", () => {
     expect(auditAccountPosts(posts, studio, "ピラティス 整体 美容鍼").flagged).toBe(false);
   });
 });
+
+describe('人に聞いた答えの作り話（2026-12-15 金光）', async () => {
+  const bi = await import('../shared/businessIdentity');
+  const os = await import('../shared/oneSpotVariant');
+  it('ネタに無い「聞いたら〜と教えてもらいました」は止める', () => {
+    expect(bi.fabricatedInteraction('金光町で質問したら、コンビニのオープン前の立看板と教えてもらいました\n地元ならではの会話、嬉しいです。', '金光町 整体', '')).not.toBeNull();
+  });
+  it('「聞いてください」のような頼みは止めない', () => {
+    expect(bi.fabricatedInteraction('気になることがあれば、何でも聞いてくださいね。', '整体', '')).toBeNull();
+  });
+  it('人から聞いた話は1か所変えの元にしない', () => {
+    expect(os.reportsOthersWords('金光町で質問したら、マクドナルドの建設中の立看板と教えてもらいました')).toBe(true);
+    expect(os.reportsOthersWords('朝起きたときの腰の重さ、座り方で変わります。')).toBe(false);
+  });
+});
