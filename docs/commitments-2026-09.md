@@ -945,3 +945,12 @@ FROM threadsAccounts ta WHERE ta.isActive=1 ORDER BY ta.id\""
 - 不自然な投稿（スクリプト）：0件。試験の切り口：今日の公開前（#9010・#9021 しっとる）と昨日の #8935 を読み取り消しなし。玉島「マシンが支える」表現 0件。
 - 累計不足（判断待ち）：@miraclelink2026 34／@autoshop_zero 41／@black_eyes_1896 33／@tsurutaka_seikotsuin 73／お試し：@desire_6981 79・@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。
 - ピン留め確認 5アカウントすべて「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 3件（#80・#75・#63）。LINE 残り 3,970 通。ネタ帳：残り1件以下 16店。
+
+### 2026-12-17 朝の点検（木曜）
+- 本番は 8f5fee5＝origin/main の先頭と一致（Coolify デプロイ記録 12/17 00:10 JST 完了・ssh 経由で取得）。/api/health 200。AccountHealth 完了（32アカウント・restricted 0・missingAlerts 0・reachAlerts 0）。
+- 昨日（12/16）の公開数で3件超：@shittoru_official 5・@saito_turuma 4・@revive_kurashiki02 4（いずれも補填の設定どおり）。
+- 枠の補充：@black_eyes_1896 不足1 → 1本補充し3件（承認カード・メール/LINE）。
+- healthClaimGuard（14時間）：user 5002（廿日市天神整体院）2回。
+- 不自然な投稿（スクリプト）：1件＝@miraclelink2026 #9037（未公開・承認待ち 12:00）「お一人様も」が敬称の三人称と判定。本文は「おひとりで来る方」の意味で、誤検知の見込み。試験の切り口：今日の公開前（#9060・#9056 しっとる）と前日公開（#9010・#9021）を読み取り消しなし。玉島「マシンが支える」表現 0件。
+- 累計不足（判断待ち）：@miraclelink2026 35／@autoshop_zero 41／@black_eyes_1896 33／@tsurutaka_seikotsuin 73／お試し：@desire_6981 79・@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。@moveact_seitai は冷却中（12/23まで）。
+- ピン留め確認 5アカウントすべて「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 3件（#80・#75・#63）。LINE 残り 3,911 通。ネタ帳：残り1件以下 15店。
