@@ -2571,6 +2571,7 @@ export async function generateAutoPost(
     //   ★保存の直前にももう一度見る：最後の作り直しでは、作り話・繰り返しの文を1文だけ外す処理がこのあとに入り、
     //   外したあとに「帰る前は、いまだにやってしまう。」のような宙に浮いた文が残っていた（12/3 試し生成で確認）。
     let coherenceCheckedText = '';
+    let coherenceRepairedText: string | null = null;
     const coherenceGate = async (text: string, where: string): Promise<boolean> => {
       // 句読点・空白・絵文字の整えだけの違いは同じ文として、もう一度は見ない（AIの呼び出しを増やさない）
       const sameText = (x: string) => x.replace(/[\s　、。，．,.!！?？…・「」『』（）()\u2600-\u27BF\uFE0F\u200D]|[\uD83C-\uD83E][\uDC00-\uDFFF]/g, '');
@@ -2586,6 +2587,26 @@ export async function generateAutoPost(
             return true;
           }
           const finalGuaranteeTry = guarantee && String(retryHint || '').includes('★最後の1本。');
+          // ★出す前に、その1文だけを単独で意味が通る形に直してみる（2026-12-16 夜間整備 acc37 #9004）。
+          //   直した文が意味の関門・健康の断定の検査を通ったときだけ使う。通らなければ今までどおり出す（枠は消さない）。
+          if (finalGuaranteeTry && where === '採点の前') {
+            const { repairIncoherentLine } = await import('./coherenceReview');
+            const fixed = await repairIncoherentLine(text, co, { businessType: project.businessType });
+            let healthOk = true;
+            if (fixed) {
+              try {
+                const hcg = await import('../shared/healthClaimGuard');
+                if (hcg.isHealthBusiness(project.businessType, project.storeName || project.title)) healthOk = hcg.checkHealthClaims(fixed, { allowPrice: false }).ok;
+              } catch { healthOk = false; }
+            }
+            if (fixed && healthOk) {
+              console.warn(`[AutoPost] coherence（${where}）: 保証パスの最後の回で意味が通りにくい文「${co.line}」（${co.problem}）→ その1文だけ直して出す userId=${userId} account=${threadsAccountId}`);
+              if (!isDryRun()) void db.recordPostReject({ userId, threadsAccountId, guard: 'coherenceRepaired', detail: `${co.problem}：${co.line}`.slice(0, 200) }).catch(() => undefined);
+              coherenceRepairedText = fixed;
+              coherenceCheckedText = fixed;
+              return true;
+            }
+          }
           if (finalGuaranteeTry) {
             console.warn(`[AutoPost] coherence（${where}）: 保証パスの最後の回のため、意味が通りにくい文「${co.line}」（${co.problem}）でも出す（承認カード） userId=${userId} account=${threadsAccountId}`);
             if (!isDryRun()) void db.recordPostReject({ userId, threadsAccountId, guard: 'coherenceShipped', detail: `${co.problem}：${co.line}`.slice(0, 200) }).catch(() => undefined);
@@ -2600,6 +2621,7 @@ export async function generateAutoPost(
       return true;
     };
     if (!(await coherenceGate(naturalMain, '採点の前'))) return false;
+    if (coherenceRepairedText) naturalMain = coherenceRepairedText;
 
     // ★自然さの採点（server/naturalnessReview.ts）。正規表現で取れない不自然さの最終関門。
     //   基準未満は公開せず作り直す。採点できないとき（API障害）は止めない。

@@ -62,6 +62,21 @@ export function isCallAreaRule(r: string): boolean {
     (/町名.{0,4}(入れない|いれない|いらない|要らない|不要|なし|無し|無く|なく|外|書かない|省)/.test(r) || /[市区町村](まで|だけ|のみ)/.test(r)));
 }
 
+/**
+ * お客様の書き方の決まりに、地名そのものを書かない決まりがあるか（呼びかけの地域も使わない）。
+ *   「地名（福山・芦田町・広島など）は書かない」「地元ではなく、全国の方に向けて書く」→ true
+ *   「町名は入れない」「呼びかけは市まで」のような、地域を短くするだけの決まりでは変えない（callAreaCityOnlyByRules）。
+ *   （2026-12-16 夜間整備 acc45：決まりがあるのに Meta AI の呼びかけが「福山市芦田町周辺で…」になっていた）
+ */
+export function isNoAreaRule(r: string): boolean {
+  if (/地名.{0,24}(入れない|いれない|いらない|要らない|不要|なし|無し|書かない|使わない|出さない|載せない|控え)/.test(r)) return true;
+  return /地元(では|じゃ)なく.{0,12}全国/.test(r);
+}
+
+export function callNoAreaByRules(rules: readonly string[] | null | undefined): boolean {
+  return (rules ?? []).some(isNoAreaRule);
+}
+
 export function callAreaCityOnlyByRules(rules: readonly string[] | null | undefined): boolean {
   return (rules ?? []).some(isCallAreaRule);
 }

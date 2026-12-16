@@ -24,7 +24,7 @@ export const META_AI_ASK_ANGLES: ReadonlySet<string> = new Set([
 ]);
 
 // 呼びかけの地域を市区町村までにする決まりの見分け（shared/ownerRules.ts・2026-10-22）
-export { callAreaCityOnlyByRules } from './ownerRules';
+export { callAreaCityOnlyByRules, callNoAreaByRules } from './ownerRules';
 
 export const META_AI_HANDLE = '@meta.ai';
 export const META_AI_ASK_MAX_CHARS = 60;
@@ -139,6 +139,9 @@ export interface MetaAiCallSource {
   focus?: string | null;
   /** ★地域を市区町村までにする（お客様の書き方の決まり「呼びかけは町名なしで」・callAreaCityOnlyByRules） */
   cityOnly?: boolean | null;
+  /** ★地域を一切使わない（お客様の書き方の決まり「地名は書かない」「地元ではなく全国の方に向けて」・callNoAreaByRules）。
+   *  地元の話題・地域入りの型は作らない（2026-12-16 夜間整備 acc45：決まりがあるのに「福山市芦田町周辺で、冬に出かけるなら」が届いていた） */
+  noArea?: boolean | null;
 }
 
 
@@ -322,7 +325,7 @@ const SEASON_BODY: Record<number, string> = {
 
 /** 種類を指定して1つ作る。材料が足りない種類は null */
 export function buildMetaAiCallPostOfKind(src: MetaAiCallSource, kind: MetaAiCallKind, now: Date = new Date(), variant = 0): string | null {
-  const area = callAreaLabel(src.area, src.localTerms, { cityOnly: src.cityOnly });
+  const area = src.noArea ? '' : callAreaLabel(src.area, src.localTerms, { cityOnly: src.cityOnly });
   const store = String(src.storeName || '').trim();
   const storeOk = store.length > 0 && store.length <= 16;
   const target = shortTarget(src.target);

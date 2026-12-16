@@ -118,3 +118,52 @@ export async function reviewCoherence(draft: string, ctx: { businessType?: strin
     return null;
   }
 }
+
+/**
+ * ★保証パスの最後の1本で「意味が通りにくい文」が見つかったとき、出す前にその1文だけを直す（2026-12-16 夜間整備 acc37 #9004）。
+ *   健康の断定のガードが1文目（事故のあとの痛みの話）を落とし、2文目「首の可動域の制限や、…として出てくることも少なくありません。」が
+ *   何の話か分からないまま先頭に残った。関門はこれを見つけていたが、最後の1本は枠を消さないため承認カードで届き、✕で見送られた。
+ *   ここでは、その1文に「何の話か」を入れて単独で意味が通る形にする。直した文が意味の関門を通らなければ使わない（今までどおり出す）。
+ *   効果・数字・体験談は足させない。健康の断定の検査は呼び出し側でかけ直す。
+ */
+export function coherenceRepairPrompt(line: string, problem: string, whole: string): string {
+  return `次の投稿の中の1文が、日本語として意味が通りにくくなっています（理由：${clip(problem, 40)}）。その1文だけを、前に説明が無くても意味が通る1文に書き直してください。
+
+- 何の話か（何が・誰が）を、その1文の中に入れる。投稿の全体に出てくる言葉だけを使う。
+- 効果・改善・治る・痛みが消える・楽になる・数字・お客様の体験談・価格は足さない。
+- 店名・地名・連絡の方法（DM・LINE・電話・リンク など）は足さない、変えない。
+- 「その」「そう」「あの」のような、前の文を指す言葉を使わない。
+- です・ます調か常体か、絵文字の有無は元の文に合わせる。長さは元の文と同じくらい。
+
+【投稿の全体（参考）】
+${String(whole || "").trim()}
+
+【書き直す1文】
+${String(line || "").trim()}
+
+【出力】書き直した1文だけ。前置き・説明・引用符は不要。`;
+}
+
+export async function repairIncoherentLine(
+  text: string,
+  r: CoherenceResult,
+  ctx: { businessType?: string | null } = {},
+): Promise<string | null> {
+  const line = String(r?.line || "").trim();
+  if (!line || !String(text || "").includes(line)) return null;
+  try {
+    const { applyDupRepair } = await import("../shared/dupPhraseRepair");
+    const res: any = await invokeLLM({
+      purpose: "coherence_repair",
+      temperature: 0.3,
+      messages: [{ role: "user", content: coherenceRepairPrompt(line, r.problem, text) }],
+    });
+    const fixed = applyDupRepair(text, line, String(res?.choices?.[0]?.message?.content ?? ""));
+    if (!fixed) return null;
+    const again = await reviewCoherence(fixed, ctx);
+    return again && again.ok ? fixed : null;
+  } catch (e) {
+    console.warn("[CoherenceReview] 1文の直しをとばしました:", (e as Error)?.message);
+    return null;
+  }
+}

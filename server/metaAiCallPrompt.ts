@@ -13,7 +13,7 @@
  */
 import * as db from "./db";
 import { parseOwnerRules } from "../shared/ownerRules";
-import { buildMetaAiCallPost, buildMetaAiCallPostOfKind, callAreaCityOnlyByRules, splitDailyQuota, chooseMetaAiCall, META_AI_CALL_CHOICE, type MetaAiCallHistoryItem, type MetaAiCallKind } from "../shared/metaAiAsk";
+import { buildMetaAiCallPost, buildMetaAiCallPostOfKind, callAreaCityOnlyByRules, callNoAreaByRules, splitDailyQuota, chooseMetaAiCall, META_AI_CALL_CHOICE, type MetaAiCallHistoryItem, type MetaAiCallKind } from "../shared/metaAiAsk";
 import { effectiveAccountSettings } from "../shared/accountSettings";
 import { getPlan, resolveEffectivePlanId } from "../shared/plans";
 
@@ -191,8 +191,14 @@ export async function buildTodayCallsForUser(userId: number, dayIndex: number, o
     const project = pinned || projects[dayIndex % projects.length];
     // ★お客様が書き方の決まりで「呼びかけは町名なしで」と決めたアカウントは市区町村まで（2026-10-22 #60）
     let cityOnly = false;
-    try { cityOnly = callAreaCityOnlyByRules(parseOwnerRules(full?.ownerRules ?? acct.ownerRules)); } catch { cityOnly = false; }
-    const src = { ...callSourceOf(project), focus: acct.callFocus ?? null, cityOnly };
+    let noArea = false;
+    try {
+      const rules = parseOwnerRules(full?.ownerRules ?? acct.ownerRules);
+      cityOnly = callAreaCityOnlyByRules(rules);
+      // ★「地名は書かない」「地元ではなく全国の方に向けて」と決めたアカウントは、地域を使わない（2026-12-16 acc45）
+      noArea = callNoAreaByRules(rules);
+    } catch { cityOnly = false; noArea = false; }
+    const src = { ...callSourceOf(project), focus: acct.callFocus ?? null, cityOnly, noArea };
     // ★アカウントごとにずらす（同じお店の2アカウントが同じ日に同じ種類の質問にならないように）
     const choice = chooseMetaAiCall(src, history ?? [], dayIndex * 31 + Number(acct.id), new Date(), chosenKinds);
     if (!choice) continue;

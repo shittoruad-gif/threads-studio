@@ -46,3 +46,51 @@ describe("呼びかけの地域の決まりは、ふつうの投稿の指示に�
     expect(buildOwnerRulesNote(["呼びかけは町名なしで"])).toBe("");
   });
 });
+
+/**
+ * 2026-12-16 夜間整備 acc45：書き方の決まりに「地名（福山・芦田町・広島など）は書かない。地元ではなく、全国の方に向けて書く」が
+ * あるのに、Meta AI の呼びかけ文が「@meta.ai 福山市芦田町周辺で、冬に出かけるならおすすめの場所は？」で届いていた。
+ */
+describe("地名を書かない決まりのアカウントは、呼びかけに地域を使わない", async () => {
+  const { callNoAreaByRules } = await import("../shared/metaAiAsk");
+  const { chooseMetaAiCall, META_AI_CALL_ALL_KINDS } = await import("../shared/metaAiAsk");
+
+  it("決まりの文を見分ける（地名そのものを書かない決まりだけ）", () => {
+    expect(callNoAreaByRules(["地名（福山・芦田町・広島など）は書かない。地元ではなく、全国の方に向けて書く"])).toBe(true);
+    expect(callNoAreaByRules(["地元ではなく全国の方に向けて書く"])).toBe(true);
+    expect(callNoAreaByRules(["地名は入れない"])).toBe(true);
+    // 地域を短くするだけ・別の話の決まりでは変えない
+    expect(callNoAreaByRules(["呼びかけは町名なしで"])).toBe(false);
+    expect(callNoAreaByRules(["「岡山市北区京橋町」という言い方は使わない"])).toBe(false);
+    expect(callNoAreaByRules(["駅や町の様子の変わり方など、確かめていない地元のことを言い切らない"])).toBe(false);
+    expect(callNoAreaByRules(["地元の投稿はいらない（整骨院と関係のない話題は書かない）"])).toBe(false);
+    expect(callNoAreaByRules([])).toBe(false);
+    expect(callNoAreaByRules(null)).toBe(false);
+  });
+
+  const src = {
+    storeName: "つぐみ漢方堂", businessType: "漢方薬店", area: "広島県福山市芦田町",
+    target: "更年期世代の女性", mainProblem: "何をやっても痩せられない",
+  };
+
+  it("どの種類でも地域が入らない（地元の話題の種類は作らない）", () => {
+    for (const k of META_AI_CALL_ALL_KINDS) {
+      for (let v = 0; v < 2; v++) {
+        const t = buildMetaAiCallPostOfKind({ ...src, noArea: true }, k, new Date("2026-12-16T01:00:00Z"), v);
+        if (t) expect(t).not.toMatch(/福山|芦田|広島/);
+      }
+    }
+    expect(buildMetaAiCallPostOfKind({ ...src, noArea: true }, "local_season")).toBeNull();
+    // 決まりが無ければ今までどおり地域を使う
+    expect(buildMetaAiCallPostOfKind(src, "local_season")).toContain("福山市芦田町");
+  });
+
+  it("その日の呼びかけを選んでも、地域入りの文にならない", () => {
+    for (let seed = 0; seed < 40; seed++) {
+      const c = chooseMetaAiCall({ ...src, noArea: true }, [], seed, new Date("2026-12-16T01:00:00Z"));
+      expect(c).not.toBeNull();
+      expect(c!.text).not.toMatch(/福山|芦田|広島/);
+      if (c!.alt) expect(c!.alt.text).not.toMatch(/福山|芦田|広島/);
+    }
+  });
+});
