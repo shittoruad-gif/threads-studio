@@ -2572,7 +2572,10 @@ export async function generateAutoPost(
     //   外したあとに「帰る前は、いまだにやってしまう。」のような宙に浮いた文が残っていた（12/3 試し生成で確認）。
     let coherenceCheckedText = '';
     let coherenceRepairedText: string | null = null;
-    const coherenceGate = async (text: string, where: string): Promise<boolean> => {
+    //   ★保存の直前でも直す（2026-12-17 夜間整備 acc27 #9064）：作り話チェックが最後の作り直しで1文を外したあと、
+    //   「夜遅くや早朝の時間帯に。」という切れた文が先頭に残って公開された。採点の前の直しは外す前の本文に掛かるので届かない。
+    //   保存の直前は repairTarget（CTA・改行まで済んだ保存する本文）を直し、extraOk（長さ・別地域の地名・書かない言葉）を通ったときだけ使う。
+    const coherenceGate = async (text: string, where: string, repairTarget?: string, extraOk?: (fixed: string) => boolean): Promise<boolean> => {
       // 句読点・空白・絵文字の整えだけの違いは同じ文として、もう一度は見ない（AIの呼び出しを増やさない）
       const sameText = (x: string) => x.replace(/[\s　、。，．,.!！?？…・「」『』（）()\u2600-\u27BF\uFE0F\u200D]|[\uD83C-\uD83E][\uDC00-\uDFFF]/g, '');
       if (sameText(text) === sameText(coherenceCheckedText)) return true;
@@ -2589,10 +2592,11 @@ export async function generateAutoPost(
           const finalGuaranteeTry = guarantee && String(retryHint || '').includes('★最後の1本。');
           // ★出す前に、その1文だけを単独で意味が通る形に直してみる（2026-12-16 夜間整備 acc37 #9004）。
           //   直した文が意味の関門・健康の断定の検査を通ったときだけ使う。通らなければ今までどおり出す（枠は消さない）。
-          if (finalGuaranteeTry && where === '採点の前') {
+          if (finalGuaranteeTry && (where === '採点の前' || repairTarget)) {
             const { repairIncoherentLine } = await import('./coherenceReview');
-            const fixed = await repairIncoherentLine(text, co, { businessType: project.businessType });
+            const fixed = await repairIncoherentLine(repairTarget ?? text, co, { businessType: project.businessType });
             let healthOk = true;
+            if (fixed && extraOk && !extraOk(fixed)) healthOk = false;
             if (fixed) {
               try {
                 const hcg = await import('../shared/healthClaimGuard');
@@ -2603,7 +2607,7 @@ export async function generateAutoPost(
               console.warn(`[AutoPost] coherence（${where}）: 保証パスの最後の回で意味が通りにくい文「${co.line}」（${co.problem}）→ その1文だけ直して出す userId=${userId} account=${threadsAccountId}`);
               if (!isDryRun()) void db.recordPostReject({ userId, threadsAccountId, guard: 'coherenceRepaired', detail: `${co.problem}：${co.line}`.slice(0, 200) }).catch(() => undefined);
               coherenceRepairedText = fixed;
-              coherenceCheckedText = fixed;
+              coherenceCheckedText = repairTarget ? text : fixed;
               return true;
             }
           }
@@ -2969,7 +2973,20 @@ export async function generateAutoPost(
     }
 
     // ★意味が通るか：ここまでの直しで文が変わっていれば、保存の直前にもう一度見る（上の coherenceGate）
-    if (!(await coherenceGate(mainText, '保存の直前'))) return false;
+    coherenceRepairedText = null;
+    {
+      const { repairedTextFits } = await import('./coherenceReview');
+      const saveStageOk = (fixed: string) =>
+        repairedTextFits(fullContent, fixed, SAFETY_LIMIT)
+        && !findAccountBannedWord(threadsAccountId, fixed)
+        && findForeignRegionWords(fixed, [
+          project.area, (project as any).localTerms, (project as any).storeName,
+          project.strength, project.proof, (project as any).usp, project.target,
+        ]).length === 0
+        && (!wordMust || fixed.includes(wordMust));
+      if (!(await coherenceGate(mainText, '保存の直前', fullContent, saveStageOk))) return false;
+    }
+    if (coherenceRepairedText) fullContent = coherenceRepairedText;
 
     if (opts.collect) {
       opts.collect({ content: fullContent, angleId: angle?.id ?? null });

@@ -49,9 +49,16 @@ describe('意味が通るかの検査：生成への組み込み', () => {
     expect(src).toContain("guard: 'coherenceShipped'");
     // 文を1つ外す直し（作り話・繰り返し）のあと、保存の直前にももう一度見る
     const save = src.indexOf('opts.collect({ content: fullContent');
-    const last = src.lastIndexOf("coherenceGate(mainText, '保存の直前')");
+    //   12/17 acc27 #9064：外したあとに残った切れた文は、保存する本文（fullContent）で1文だけ直す。
+    //   直した本文は、長さ・書かない言葉・別地域の地名を確かめてから使う
+    const last = src.lastIndexOf("coherenceGate(mainText, '保存の直前', fullContent, saveStageOk)");
     expect(last).toBeGreaterThan(nat);
     expect(last).toBeLessThan(save);
+    const useFixed = src.indexOf('if (coherenceRepairedText) fullContent = coherenceRepairedText;');
+    expect(useFixed).toBeGreaterThan(last);
+    expect(useFixed).toBeLessThan(save);
+    expect(src).toContain('repairedTextFits(fullContent, fixed, SAFETY_LIMIT)');
+    expect(src).toContain('!findAccountBannedWord(threadsAccountId, fixed)');
     expect(src).toContain("const finalGuaranteeTry = guarantee && String(retryHint || '').includes('★最後の1本。')");
   });
   it('3回目が意味の検査で落ちた枠は、保証パスの前に別の話題で2回作り直す', () => {

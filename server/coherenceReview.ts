@@ -159,11 +159,29 @@ export async function repairIncoherentLine(
       messages: [{ role: "user", content: coherenceRepairPrompt(line, r.problem, text) }],
     });
     const fixed = applyDupRepair(text, line, String(res?.choices?.[0]?.message?.content ?? ""));
-    if (!fixed) return null;
+    if (!fixed) {
+      console.warn("[CoherenceReview] 1文の直しを使わない：直した文を本文に当てはめられなかった");
+      return null;
+    }
     const again = await reviewCoherence(fixed, ctx);
-    return again && again.ok ? fixed : null;
+    if (again && again.ok) return fixed;
+    // なぜ使えなかったかを残す（12/17：2件が理由の分からないまま「でも出す」になっていた）
+    console.warn(`[CoherenceReview] 1文を直したが使わない：${again ? `まだ意味が通りにくい「${again.line}」（${again.problem}）` : "直した文を判定できなかった"}`);
+    return null;
   } catch (e) {
     console.warn("[CoherenceReview] 1文の直しをとばしました:", (e as Error)?.message);
     return null;
   }
+}
+
+/**
+ * 保存の直前に1文を直した本文を、そのまま保存してよい長さか（2026-12-17 夜間整備 acc27 #9064）。
+ * 保存の直前は長さの切り詰めが済んだあとなので、直しで上限（Threads の安全網）を超えたり、
+ * 元より大きく伸びたり（話の付け足し）、ほとんど消えたりしたものは使わない。
+ */
+export function repairedTextFits(before: string, after: string, limit: number): boolean {
+  const b = Array.from(String(before || "")).length;
+  const a = Array.from(String(after || "")).length;
+  if (!a || a > limit) return false;
+  return a <= b + 30 && a >= Math.floor(b * 0.6);
 }
