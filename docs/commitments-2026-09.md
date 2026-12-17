@@ -954,3 +954,14 @@ FROM threadsAccounts ta WHERE ta.isActive=1 ORDER BY ta.id\""
 - 不自然な投稿（スクリプト）：1件＝@miraclelink2026 #9037（未公開・承認待ち 12:00）「お一人様も」が敬称の三人称と判定。本文は「おひとりで来る方」の意味で、誤検知の見込み。試験の切り口：今日の公開前（#9060・#9056 しっとる）と前日公開（#9010・#9021）を読み取り消しなし。玉島「マシンが支える」表現 0件。
 - 累計不足（判断待ち）：@miraclelink2026 35／@autoshop_zero 41／@black_eyes_1896 33／@tsurutaka_seikotsuin 73／お試し：@desire_6981 79・@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。@moveact_seitai は冷却中（12/23まで）。
 - ピン留め確認 5アカウントすべて「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 3件（#80・#75・#63）。LINE 残り 3,911 通。ネタ帳：残り1件以下 15店。
+
+### 2026-12-18 朝の点検（金曜）
+- 本番は dbf57ea＝origin/main の先頭と一致（Coolify デプロイ記録 12/18 00:10 JST 完了・ssh 経由で取得）。/api/health 200。AccountHealth 完了（33アカウント・restricted 0・missingAlerts 0・reachAlerts 0）。
+- ★新規ご契約 浦上 祥聡様 @ai_shinnkyuu（12/16 23:23 登録・pro・12/17夜に trialing→active）：お店の情報「あい鍼灸整骨院」は作成済みだが、お客さん像・強みが未入力（project_almost）で、アカウントの defaultProjectId が空。投稿は0件。案内は 12/17 22:40 に送信記録あり。
+- 昨日（12/17）の公開数で3件超：@moveact_pilates_tamashima 5・@shittoru_official 5・@tsugumi_kampo 4・@saito_turuma 4・@revive_kurashiki02 4（いずれも補填の設定どおり）。
+- 枠の補充：@moveact_pilates_tamashima 不足2 → 2本補充し5件。@black_eyes_1896 不足1 → 2回目で1本補充し4件（1回目は「園遊会のお着物」と同じ話で書けず）。@tsugumi_kampo 不足1 → 2回とも過去の投稿とほぼ同じ文（似ている度0.92〜0.99）で書けず、今日は3件（契約3件は入っている・明日の生成で自動補填）。@esthe_prestige_r は個別設定1日1件の上限で0本。
+- healthClaimGuard（9時間）：user 3200（こうざき）8回＝睡眠改善の体験談3・本文が短くなり公開せず4ほか。user 5002 2回・user 556 2回・user 10043 1回。ramp cap 0件。
+- TokenRefresh：@yokunaru4976seitai（氷見嘉也様・契約中の一覧には無い）が code 190（パスワード変更等でセッション無効）で更新失敗。再連携が要る。
+- 不自然な投稿（スクリプト）：0件。前日の中身の印：@beautysalon_sin 3/3・@tsugumi_kampo 2/4・@saito_turuma 1/4 が「何のお店か分からない」。試験の切り口：今日の公開前 0件、前日公開（#9056・#9060 しっとる）を読み取り消しなし。玉島「マシンが支える」表現 0件。
+- 累計不足（判断待ち）：@miraclelink2026 36／@autoshop_zero 44／@black_eyes_1896 34／@tsurutaka_seikotsuin 73／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。@moveact_seitai は冷却中（12/23まで）。
+- ピン留め確認 6アカウント：@ai_shinnkyuu はピン留め済み（ご本人の投稿）→確認済みに記録。ほか5アカウントは「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 3件（#80・#75・#63）。LINE 残り 3,850 通。ネタ帳：残り1件以下 16店。
