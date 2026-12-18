@@ -32,6 +32,7 @@ import {
   emailLogs, EmailLog, InsertEmailLog
 } from "../drizzle/schema";
 import { ENV } from './_core/env';
+import { withDeadlockRetry } from './deadlockRetry';
 import { PLANS, effectiveSubscriptionStatus, resolveEffectivePlanId } from '../shared/plans';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -1211,9 +1212,12 @@ export async function updateScheduledPost(
     const accountId = data.threadsAccountId ?? (await getScheduledPostById(postId).catch(() => undefined))?.threadsAccountId;
     data = { ...data, postContent: (await withOwnerRequiredEmojis(data.postContent, accountId)) ?? data.postContent };
   }
-  await db.update(scheduledPosts)
-    .set(data)
-    .where(eq(scheduledPosts.id, postId));
+  // ★1文だけの更新なので、行の取り合い（デッドロック）は短く待ってやり直す（2026-12-18・#9146 の◯がエラーになった）
+  const patch = data;
+  await withDeadlockRetry(
+    () => db.update(scheduledPosts).set(patch).where(eq(scheduledPosts.id, postId)),
+    { label: `scheduledPosts#${postId}` },
+  );
 }
 
 /**
