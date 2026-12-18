@@ -965,3 +965,13 @@ FROM threadsAccounts ta WHERE ta.isActive=1 ORDER BY ta.id\""
 - 不自然な投稿（スクリプト）：0件。前日の中身の印：@beautysalon_sin 3/3・@tsugumi_kampo 2/4・@saito_turuma 1/4 が「何のお店か分からない」。試験の切り口：今日の公開前 0件、前日公開（#9056・#9060 しっとる）を読み取り消しなし。玉島「マシンが支える」表現 0件。
 - 累計不足（判断待ち）：@miraclelink2026 36／@autoshop_zero 44／@black_eyes_1896 34／@tsurutaka_seikotsuin 73／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。@moveact_seitai は冷却中（12/23まで）。
 - ピン留め確認 6アカウント：@ai_shinnkyuu はピン留め済み（ご本人の投稿）→確認済みに記録。ほか5アカウントは「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 3件（#80・#75・#63）。LINE 残り 3,850 通。ネタ帳：残り1件以下 16店。
+
+### 2026-12-19 朝の点検（土曜）
+- 本番は 28d1e3c＝origin/main の先頭と一致（コンテナのイメージタグで確認・12/19 00:09 JST 起動。Coolify API :8000 はこのMacから HTTP 000、サーバー内からは 200）。/api/health 200。6時の生成：18人・58枠・失敗12。AccountHealth 完了（33アカウント・restricted 0・missingAlerts 0・reachAlerts 0）。ramp cap 0件。
+- 昨日（12/18）の公開数で3件超：@moveact_pilates_tamashima 5・@shittoru_official 5・@black_eyes_1896 4・@revive_kurashiki02 4・@saito_turuma 4（補填・当日補充のとおり）。★@ai_shinnkyuu 4（契約3件・連携3日目・「Threads歴が長いため慣らし運転なし」。4本とも 12/18 08:33〜08:37 に作成。補填の記録は未確認＝原因は夜間整備で調べる）。今日の予定は3件。
+- 枠の補充：@hatsukaichitenjinseitai 不足1 → 1本補充し3件。@sinseikotu 不足1 → 2回とも過去の投稿とほぼ同じ文（似ている度0.99〜1.00）で書けず今日は2件（契約3件に1件不足）。@tsugumi_kampo 不足2 → 2回とも直近と同じ文「300名を超える更年期世代の…」で書けず今日は1件（契約3件に2件不足。12/11から補充できない日が続く。ネタ帳は使える0件・次は1/6）。
+- healthClaimGuard（12時間）：user 3200（こうざき）4回・user 12800 2回・user 44668 1回・user 556 1回。
+- TokenRefresh：@yokunaru4976seitai（氷見嘉也様・契約中の一覧には無い）が引き続き更新失敗（12/18 と同じ）。
+- 不自然な投稿（スクリプト）：0件。前日の中身の印 7アカウント（@moveact_pilates_tamashima 4/5・@beautysalon_sin 3/3・@tsugumi_kampo 3/3 ほか「何のお店か分からない」）。試験の切り口：今日の公開前 1本（#9200 しっとる 19:53 承認待ち）を読み取り消しなし。前日公開の試験 0本。玉島「マシン」表現 0件。
+- 累計不足（判断待ち）：@miraclelink2026 37／@autoshop_zero 41／@black_eyes_1896 33／@tsurutaka_seikotsuin 73／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。@moveact_seitai は冷却中（12/23まで）。
+- ピン留め確認 5アカウントすべて「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 3件（#80・#75・#63）。LINE 残り 3,783 通。ネタ帳：残り1件以下 17店。
