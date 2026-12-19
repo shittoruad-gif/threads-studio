@@ -975,3 +975,13 @@ FROM threadsAccounts ta WHERE ta.isActive=1 ORDER BY ta.id\""
 - 不自然な投稿（スクリプト）：0件。前日の中身の印 7アカウント（@moveact_pilates_tamashima 4/5・@beautysalon_sin 3/3・@tsugumi_kampo 3/3 ほか「何のお店か分からない」）。試験の切り口：今日の公開前 1本（#9200 しっとる 19:53 承認待ち）を読み取り消しなし。前日公開の試験 0本。玉島「マシン」表現 0件。
 - 累計不足（判断待ち）：@miraclelink2026 37／@autoshop_zero 41／@black_eyes_1896 33／@tsurutaka_seikotsuin 73／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。@moveact_seitai は冷却中（12/23まで）。
 - ピン留め確認 5アカウントすべて「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 3件（#80・#75・#63）。LINE 残り 3,783 通。ネタ帳：残り1件以下 17店。
+
+### 2026-12-20 朝の点検（日曜）
+- 本番は 28d1e3c＝origin/main の先頭と一致（Coolify デプロイ記録 12/19 00:10 JST 完了・ssh 経由で取得。12/20 未明のデプロイ記録は無い＝12/19 朝の台帳コミット 925fd2c は手元のまま未push）。Coolify API :8000 はこのMacから引き続き HTTP 000（サーバー内からは 200）。/api/health 200。AccountHealth 完了（33アカウント・restricted 0・missingAlerts 0・reachAlerts 0）。ramp cap 0件。
+- 昨日（12/19）の公開数で3件超：@shittoru_official 5・@black_eyes_1896 4・@saito_turuma 4・@revive_kurashiki02 4（補填の設定どおり）。@ai_shinnkyuu は今日3件。
+- 枠の補充：fill-shortfall --dry「今朝の生成で消えた枠はありません」。今日の予定は全アカウントで契約本数以上（@tsugumi_kampo 3・@sinseikotu 3・@autoshop_zero 3）。ただし @tsugumi_kampo は前日不足2件の上乗せ（5件の予定）が書けず3件どまり。
+- healthClaimGuard（14時間）：user 556 3回・user 17641 2回・user 10043 2回・user 5002 1回・user 12800 1回。
+- TokenRefresh：@yokunaru4976seitai が引き続き更新失敗（12/18 から）。
+- 不自然な投稿（スクリプト）：0件。前日の中身の印 5アカウント（@esthe_prestige_r 2/2・@take_kouzaki201462 2/3・@shittoru_official 2/5・@beautysalon_sin 2/3・@saito_turuma 1/4 が「何のお店か分からない」）。試験の切り口：今日の公開前 1本（#9257 しっとる 10:03 承認待ち）と前日公開 1本（#9200）を読み取り消しなし。玉島「マシン」表現 0件。
+- 累計不足（判断待ち）：@miraclelink2026 38／@autoshop_zero 41／@black_eyes_1896 32／@tsurutaka_seikotsuin 73／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。@moveact_seitai は冷却中（12/23まで）。@miraclelink2026 は直近3日の公開 0件（今日は承認待ち1件）。
+- ピン留め確認 5アカウントすべて「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 3件（#80・#75・#63）。LINE 残り 3,721 通。ネタ帳：残り1件以下 17店。
