@@ -1068,6 +1068,20 @@ export async function generateAutoPost(
       older14Cache = (await db.getOlderPostContents(threadsAccountId, REPETITION_RULES.monitor.days).catch(() => [])).map((o) => o.content);
       return older14Cache;
     };
+    // ★同じ場面は7日あける（shared/sceneCooldown.ts・2026-12-21 岩根様 acc25「講演会」6日で6回）。
+    //   「同じような内容ばかり」の見送りが30日に2回以上あるアカウントだけ厳しくする（strict）。
+    let sceneCache: { strict: boolean; all: import('../shared/sceneCooldown').Scene[]; cooled: import('../shared/sceneCooldown').Scene[] } | null = null;
+    const sceneState = async () => {
+      if (sceneCache) return sceneCache;
+      try {
+        const sc = await import('../shared/sceneCooldown');
+        const strict = threadsAccountId ? (await db.countSkipReason(threadsAccountId, 'same', sc.SCENE_COOLDOWN.skipDays)) >= sc.SCENE_COOLDOWN.strictSameSkips : false;
+        const all = strict ? sc.registeredScenes((project as any).n1Customer) : [];
+        const recent7 = strict && all.length ? (await db.getOlderPostContents(threadsAccountId, sc.SCENE_COOLDOWN.days).catch(() => [])).map((o) => o.content) : [];
+        sceneCache = { strict, all, cooled: sc.cooledScenes(all, recent7) };
+      } catch { sceneCache = { strict: false, all: [], cooled: [] }; }
+      return sceneCache;
+    };
     let editPreferenceNote = '';
     // ★毎回直しているところ（shared/editLessons.ts・2026-10-08 クレーム「訂正しても毎回同じ所を訂正しとる」）。
     //   プロンプトの最後に置き、手直しが3本以上あるアカウントは、短く崩す書き直し（naturalizeContent）をかけない。
@@ -1737,6 +1751,10 @@ export async function generateAutoPost(
               const { samePointAvoidNote } = await import('./samePointReview');
               return samePointAvoidNote([...recentPosts, ...(await older14Posts())]);
             } catch { return ''; }
+          })()
+          // ★この7日に書いた場面（shared/sceneCooldown.ts・見送りが続いたアカウントだけ）
+          + await (async () => {
+            try { const st = await sceneState(); return st.strict ? (await import('../shared/sceneCooldown')).sceneCooldownNote(st.cooled, st.all) : ''; } catch { return ''; }
           })()
           // ★同じ枠の前の案（3案の2案目以降）。末尾に近いほど守られるので、話題の指定のあとに置く（2026-10-04）
           + (opts.siblingTexts?.length ? (await import('../shared/threeChoice')).choiceSiblingNote(opts.siblingTexts) : '')
@@ -2561,7 +2579,9 @@ export async function generateAutoPost(
         // ★枠を消さない（⛔自動チェックで枠が消えるのは論外）：保証パスの最後の1回（SAFE_LAST_HINT の「★最後の1本。」）だけは、
         //   同じ話でも承認カードとして出す（ログに残す）。保証パスは常に lastAttempt=true なので、回数は指示の印で見分ける。
         //   12/2 の実測（8アカウント85本）で、判定が「同じ」と言った中に別の話の誤りが1〜2割あったため、最後の1回で枠を落とさない。
-        const finalGuarantee = guarantee && String(retryHint || '').includes('★最後の1本。');
+        // ★ただし「同じような内容ばかり」の見送りが続いているお客様には、最後の1回でも同じ話は出さない（2026-12-21 岩根様 acc25：
+        //   この1回で「講演会」が6日で6回出て、見送りが続いた。枠が空くのは翌朝の補填と素材の追記のお願いで埋める）。
+        const finalGuarantee = guarantee && String(retryHint || '').includes('★最後の1本。') && !(await sceneState()).strict;
         if (sp?.same && finalGuarantee) {
           console.warn(`[AutoPost] samePoint: 保証パスの最後の回のため、同じ話「${sp.point}」でも出す（承認カード） userId=${userId} account=${threadsAccountId}`);
         } else if (sp?.same) {
@@ -2845,6 +2865,20 @@ export async function generateAutoPost(
           if (broke) {
             console.warn(`[AutoPost] ownerRules: お客様の決まり破り → ${lastAttempt ? '公開しない' : '作り直し'} account=${threadsAccountId} ${broke.slice(0, 60)}`);
             noteReject('ownerRules', userId, threadsAccountId, postingTimeIndex, `- ${broke}`, { detail: broke.slice(0, 80), gaveUp: lastAttempt });
+            return false;
+          }
+        }
+      }
+      // ★同じ場面は7日あける（shared/sceneCooldown.ts・2026-12-21 岩根様）。見送りが続いたアカウントだけ・最後の1回／保証パスでも出さない。
+      //   枠が空いたら翌朝の補填と、2日続けてゼロのときの「お店の情報の追記のお願い」（server/zeroPostApology.ts）につながる。
+      {
+        const st = await sceneState();
+        if (st.strict && st.cooled.length) {
+          const sc = await import('../shared/sceneCooldown');
+          const rep = sc.sceneRepeat(fullContent, st.cooled);
+          if (rep) {
+            console.warn(`[AutoPost] sceneCooldown: この${sc.SCENE_COOLDOWN.days}日に書いた場面「${rep}」→ ${lastAttempt ? '公開しない' : '作り直し'} account=${threadsAccountId}`);
+            noteReject('sceneCooldown', userId, threadsAccountId, postingTimeIndex, sc.sceneRetryHint(rep), { detail: rep, gaveUp: lastAttempt });
             return false;
           }
         }

@@ -4396,6 +4396,21 @@ export async function getDislikedLocalTalks(accountId: number, days: number = 30
  * bad＝✕の数、good＝◯の数、posted＝公開した本数。読めなければ null（＝止めない）。
  */
 /** 切り口ごとの、ご本人の見送り（✕）と公開の数（直近 days 日・固定投稿などは除く） */
+/** 見送りの理由ごとの回数（postSkipFeedback・直近 days 日）。sceneCooldown の厳しくするかの判定に使う（2026-12-21） */
+export async function countSkipReason(accountId: number, reason: string, days: number = 30): Promise<number> {
+  const database = await getDb();
+  if (!database) return 0;
+  try {
+    const rows: any = await database.execute(sql`
+      SELECT COUNT(*) AS n FROM postSkipFeedback
+       WHERE threadsAccountId = ${accountId} AND reason = ${reason}
+         AND createdAt >= DATE_SUB(NOW(), INTERVAL ${sql.raw(String(Math.max(1, Math.floor(days))))} DAY)`);
+    return Number(((rows as any)[0] ?? [])[0]?.n ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
 export async function getAngleDeclineStats(accountId: number, days: number = 30): Promise<Array<{ angle: string | null; bad: number; posted: number }>> {
   const database = await getDb();
   if (!database) return [];
