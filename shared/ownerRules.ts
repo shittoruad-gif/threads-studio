@@ -137,3 +137,64 @@ export function ensureRequiredEmojis(text: string, emojis: readonly string[]): s
 export function applyOwnerRequiredEmojis(text: string, ownerRules: string | null | undefined): string {
   return ensureRequiredEmojis(text, requiredEmojisFromRules(parseOwnerRules(ownerRules)));
 }
+
+// ── 決まりを機械で確かめる（2026-12-20 三上様「岩根さんの件は何回もクレームをもらっている。決まりを守るように仕組み化して」）
+//   これまで決まりは生成の指示に入れるだけで、守ったかを確かめていなかった（acc25 は直近30日で105本中15本が決まり破り）。
+//   言葉で確かめられる形の決まりだけを読み取り、破った下書きは出さない（読み取れない決まりは今までどおり指示だけ）。
+
+export interface OwnerRuleChecks {
+  /** 使わない言葉（「X」という言い方は使わない／Xの話題は書かない） */
+  banned: string[];
+  /** 1投稿に1つまで・続けて使わない言葉のまとまり */
+  limitGroups: Array<{ words: string[]; noConsecutive: boolean }>;
+}
+
+const quotesOf = (s: string): string[] => Array.from(s.matchAll(/「([^」]{1,30})」/g)).map((m) => m[1].trim()).filter(Boolean);
+/** 「寄り添う」→「寄り添」のように、語尾が変わっても当たるよう、ひらがなの送りを外した形（2字以上残るときだけ） */
+function stemOf(w: string): string {
+  const s = w.replace(/[うくぐすつぬぶむるいけげせてねべめれ]$/, "");
+  return Array.from(s).length >= 2 ? s : w;
+}
+
+export function ownerRuleChecks(rules: readonly string[] | null | undefined): OwnerRuleChecks {
+  const out: OwnerRuleChecks = { banned: [], limitGroups: [] };
+  for (const raw of rules ?? []) {
+    const r = String(raw).trim();
+    // 「A」「B」は毎回入れない。使うのは1投稿に1つまで（、続けて使わない）
+    if (/^(「[^」]+」\s*)+は/.test(r) && /1投稿に1つまで|1回まで/.test(r)) {
+      out.limitGroups.push({ words: quotesOf(r.split(/は/)[0]).map(stemOf), noConsecutive: /続けて使わない|続けない/.test(r) });
+      continue;
+    }
+    // 「X」という言い方は使わない／「X」とは書かない／「X」は使わない
+    const q = r.match(/^((?:「[^」]+」\s*)+)(?:という(?:言い方|言葉)は?|とは|は)\s*(使わない|書かない|入れない)/);
+    if (q) { out.banned.push(...quotesOf(q[1])); continue; }
+    // Xの話（題）は書かない（括弧の補足は外す）
+    const t = r.match(/^([^（）「」。]{2,24}?)(?:（[^）]*）)?の話題?は書かない/);
+    if (t) {
+      for (const piece of t[1].split(/や|・|、/)) {
+        const w = piece.replace(/(向けの着物|向け|の着物)$/, "").trim();
+        if (Array.from(w).length >= 2) out.banned.push(w);
+      }
+    }
+  }
+  out.banned = Array.from(new Set(out.banned));
+  return out;
+}
+
+/**
+ * 決まりを破っていれば、その中身（作り直しの指示にそのまま使える文）を返す。守っていれば null。
+ * previousText：直前の投稿（「続けて使わない」を確かめる）
+ */
+export function ownerRuleViolation(text: string, checks: OwnerRuleChecks, previousText: string = ""): string | null {
+  const t = String(text ?? "");
+  const hit = checks.banned.find((w) => t.includes(w));
+  if (hit) return `「${hit}」はお客様の決まりで使わない言葉。言い換えも含めて、この話題には触れない。`;
+  for (const g of checks.limitGroups) {
+    const used = g.words.filter((w) => t.includes(w));
+    if (used.length > 1) return `「${used.join("」「")}」を1つの投稿に2つ以上入れている。お客様の決まりで、${g.words.map((w) => `「${w}」`).join("")}は1投稿に1つまで。1つに絞るか、入れない。`;
+    if (g.noConsecutive && used.length > 0 && g.words.some((w) => String(previousText ?? "").includes(w))) {
+      return `直前の投稿にも${g.words.map((w) => `「${w}」`).join("")}のどれかが入っている。お客様の決まりで続けて使わない。今回はどれも入れずに書く。`;
+    }
+  }
+  return null;
+}

@@ -2833,6 +2833,22 @@ export async function generateAutoPost(
         (project as any).mainProblem, project.strength, project.proof, (project as any).usp, (project as any).catchphrase,
         (project as any).belief, (project as any).customerWords, (project as any).n1Customer, (project as any).counselingResult,
         ledgerItem ? ledgerItem.content : ''].filter(Boolean).join('\n');
+      // ★お客様の書き方の決まりを機械で確かめる（shared/ownerRules.ts ownerRuleViolation・2026-12-20 岩根様 acc25）。
+      //   決まり破りは、最後の1回・保証パスでも出さない（お客様に何度も言われていることのため）
+      if (threadsAccountId) {
+        const orl = await import('../shared/ownerRules');
+        const acctR: any = await db.getThreadsAccountById(threadsAccountId).catch(() => null);
+        const checks = orl.ownerRuleChecks(orl.parseOwnerRules(dryRunOwnerRules() ?? acctR?.ownerRules));
+        if (checks.banned.length > 0 || checks.limitGroups.length > 0) {
+          const prev = (await db.getRecentPostContents(threadsAccountId, 1).catch(() => [] as string[]))[0] ?? '';
+          const broke = orl.ownerRuleViolation(fullContent, checks, prev);
+          if (broke) {
+            console.warn(`[AutoPost] ownerRules: お客様の決まり破り → ${lastAttempt ? '公開しない' : '作り直し'} account=${threadsAccountId} ${broke.slice(0, 60)}`);
+            noteReject('ownerRules', userId, threadsAccountId, postingTimeIndex, `- ${broke}`, { detail: broke.slice(0, 80), gaveUp: lastAttempt });
+            return false;
+          }
+        }
+      }
       // 登録に無い読み手とのやりとり（「〜と返信をいただきました」）・メニュー：作り話なので、最後の1回・保証パスでも出さない
       const materialText = await db.getProjectMaterialText(String(project.id)).catch(() => '');
       const fakeTalk = bizId.fabricatedInteraction(fullContent, regText, materialText);
