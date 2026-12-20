@@ -831,6 +831,16 @@ export async function generateAutoPost(
         if (localTalkRejected) console.log(`[AutoPost] 地元の会話は✕が続き公開0本のため作らない account=${threadsAccountId} ✕${v?.bad}・◯${v?.good}・公開${v?.posted}（直近${LOCAL_TALK_REJECT_DAYS}日）`);
       }
     } catch { localTalkRejected = false; }
+    // ★ご本人が見送り続けている切り口は作らない（shared/declinedPatterns.ts declinedAngleIds・2026-12-20）
+    let ownerDeclinedAngles: string[] = [];
+    if (threadsAccountId) {
+      try {
+        const dp = await import('../shared/declinedPatterns');
+        ownerDeclinedAngles = dp.declinedAngleIds(await db.getAngleDeclineStats(threadsAccountId, dp.ANGLE_DECLINE_DAYS));
+        if (ownerDeclinedAngles.length > 0) console.log(`[AutoPost] 見送りが続く切り口は作らない account=${threadsAccountId} → ${ownerDeclinedAngles.join('・')}`);
+        if (ownerDeclinedAngles.includes(LOCAL_TALK_ANGLE_ID)) localTalkRejected = true;
+      } catch { ownerDeclinedAngles = []; }
+    }
     // ★「何のお店か」が伝わる投稿を1日の2/3以上にする・地元の会話は直近7日で2本まで（shared/businessIdentity.ts・2026-12-14
     //   三上様「全体的におかしい。自社の店のアカウントが何のアカウントか分からない」）。その日に予約・公開済みの本文と、週の地元の会話を数える
     serviceWords = bizId.identityApplies(project as any) ? bizId.coreServiceWords(project as any) : [];
@@ -880,6 +890,7 @@ export async function generateAutoPost(
       const rp = recoveryPlanFor(threadsAccountId);
       if (rp && !rp.auto) avoidAngleIdsHere = [...(opts.avoidAngleIds ?? []), ...RECOVERY_SKIP_ANGLES];
     }
+    if (ownerDeclinedAngles.length > 0) avoidAngleIdsHere = [...(avoidAngleIdsHere ?? []), ...ownerDeclinedAngles];
     angle = forced
       ?? pickAngle(stats, Math.random, perf, Date.now(), (project as any).mode ?? 'store', { excludeOutcomeAngles, preferredAngles, recentAngles, studyExperiment, excludeLocalTalk, excludeAngleIds: avoidAngleIdsHere });
     // ★地元の会話の入れ方を決めてあるアカウント（shared/localTalk.ts LOCAL_TALK_ACCOUNT_PLAN・2026-11-28）：

@@ -4395,6 +4395,23 @@ export async function getDislikedLocalTalks(accountId: number, days: number = 30
  * 地元の会話（local_talk）への、ご本人の直近の反応（shared/localTalk.ts localTalkRejectedByOwner・2026-12-13）。
  * bad＝✕の数、good＝◯の数、posted＝公開した本数。読めなければ null（＝止めない）。
  */
+/** 切り口ごとの、ご本人の見送り（✕）と公開の数（直近 days 日・固定投稿などは除く） */
+export async function getAngleDeclineStats(accountId: number, days: number = 30): Promise<Array<{ angle: string | null; bad: number; posted: number }>> {
+  const database = await getDb();
+  if (!database) return [];
+  try {
+    const rows: any = await database.execute(sql`
+      SELECT angle, COALESCE(SUM(clientRating = 'bad'), 0) AS bad, COALESCE(SUM(status = 'posted'), 0) AS posted
+      FROM scheduledPosts
+      WHERE threadsAccountId = ${accountId} AND angle IS NOT NULL AND angle NOT IN ('pinned','meta_ai_call')
+        AND createdAt >= DATE_SUB(NOW(), INTERVAL ${sql.raw(String(Math.max(1, Math.floor(days))))} DAY)
+      GROUP BY angle`);
+    return (((rows as any)[0] ?? []) as any[]).map((r) => ({ angle: r.angle ? String(r.angle) : null, bad: Number(r.bad) || 0, posted: Number(r.posted) || 0 }));
+  } catch {
+    return [];
+  }
+}
+
 export async function getLocalTalkVerdict(accountId: number, days: number = 30): Promise<{ bad: number; good: number; posted: number } | null> {
   const database = await getDb();
   if (!database) return null;

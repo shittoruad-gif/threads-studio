@@ -295,3 +295,25 @@ export function buildDeclinedNote(params: {
   if (lines.length === 0) return "";
   return `\n\n【★オーナーが続けて見送った投稿から分かったこと（最優先・厳守）】\n${lines.join("\n")}`;
 }
+
+
+/**
+ * ★ご本人が同じ切り口を見送り続けていたら、その切り口はもう作らない（2026-12-20 三上様「何回も同じ理由で見送っている
+ *   クライアントをいい加減に解決させて」）。岩根様（津の国や本店）は地元の会話を30日で12回見送っていたが、
+ *   これまでの止め方（localTalkRejectedByOwner）は「1本も公開していない」ときだけだったので効いていなかった。
+ *   直近 ANGLE_DECLINE_DAYS 日で、ご本人の見送り（✕）が ANGLE_DECLINE_MIN 回以上、かつ見送り÷（見送り＋公開）が
+ *   ANGLE_DECLINE_RATE 以上の切り口を返す。見送りが古くなれば（30日を過ぎれば）自然に戻る。
+ */
+export const ANGLE_DECLINE_DAYS = 30;
+export const ANGLE_DECLINE_MIN = 3;
+export const ANGLE_DECLINE_RATE = 0.5;
+export function declinedAngleIds(rows: ReadonlyArray<{ angle: string | null; bad: number; posted: number }>): string[] {
+  const out: string[] = [];
+  for (const r of rows) {
+    if (!r.angle) continue;
+    const bad = Number(r.bad) || 0;
+    const posted = Number(r.posted) || 0;
+    if (bad >= ANGLE_DECLINE_MIN && bad / (bad + posted) >= ANGLE_DECLINE_RATE) out.push(r.angle);
+  }
+  return out;
+}
