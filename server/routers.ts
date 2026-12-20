@@ -4284,6 +4284,31 @@ ${input.commentText}
         }
         return { date: ymd, accounts };
       }),
+    // ★お金をいただいているのに、何日も1本も公開されていないアカウント（2026-12-20 三上様「クレームの前に防いで」）。
+    //   しらが様（MIRACLE Link）が公開前の確認オンのまま承認が無く、11/11から公開0本だった。読むだけ。
+    postDrought: adminProcedure
+      .input(z.object({ days: z.number().int().min(1).max(14).optional() }).optional())
+      .query(async ({ input }) => {
+        const database = await db.getDb();
+        if (!database) return { days: 0, accounts: [] as any[] };
+        const { sql } = await import('drizzle-orm');
+        const days = input?.days ?? 3;
+        const since = new Date(Date.now() - days * 86400_000);
+        const rows: any = await database.execute(sql`
+          SELECT ta.id accountId, ta.threadsUsername username, u.id userId, u.name,
+                 (SELECT MAX(sp.postedAt) FROM scheduledPosts sp WHERE sp.threadsAccountId = ta.id AND sp.status = 'posted') lastPostedAt,
+                 (SELECT COUNT(*) FROM scheduledPosts sp WHERE sp.threadsAccountId = ta.id AND sp.status = 'canceled'
+                    AND sp.scheduledAt >= ${since} AND sp.errorMessage LIKE '承認されない%') approvalExpired,
+                 (SELECT COUNT(*) FROM scheduledPosts sp WHERE sp.threadsAccountId = ta.id AND sp.status = 'failed'
+                    AND sp.scheduledAt >= ${since}) failed
+          FROM threadsAccounts ta
+          JOIN users u ON u.id = ta.userId
+          WHERE ta.isActive = 1
+            AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.userId = u.id AND s.planId <> 'free' AND s.status IN ('active','trialing','past_due'))
+            AND NOT EXISTS (SELECT 1 FROM scheduledPosts sp WHERE sp.threadsAccountId = ta.id AND sp.status = 'posted' AND sp.postedAt >= ${since})
+          ORDER BY lastPostedAt ASC LIMIT 200`);
+        return { days, accounts: ((rows as any)[0] ?? []) as any[] };
+      }),
     repeatDecliners: adminProcedure
       .query(async () => {
         const { listRepeatDecliners } = await import('./declineFollowup');

@@ -91,7 +91,7 @@ async function main() {
 
   // ── 2. 担当者の返信待ち
   const q = await get('admin.listQuestions', { needsHumanOnly: true });
-  const waiting = (q?.questions || []).filter(x => !x.repliedAt);
+  const waiting = (q?.questions || []).filter(x => !x.repliedAt && !x.handledAt);
   console.log(`\n■ 担当者の返信待ち: ${waiting.length}件`);
   for (const w of waiting.slice(0, 10)) {
     console.log(`  #${w.id} ${String(w.question).replace(/\s+/g, ' ').slice(0, 70)}`);
@@ -155,6 +155,21 @@ async function main() {
     else console.log('  → 作り話の疑いは本文を確かめて、本当に無かった話なら取り消しを検討。ほかは生成の検査（shared/businessIdentity.ts）で翌日以降に減るはず。続くアカウントは登録の業種・強みを見直す');
   } catch (e) {
     console.log(`\n■ 前日の投稿の中身: 取得できませんでした（${String(e).slice(0, 80)}）`);
+  }
+
+  // ── ★公開が止まっているお客様（2026-12-20：しらが様が承認待ちのまま11/11から0本だった）
+  try {
+    const dr = await get('admin.postDrought', { days: 3 });
+    const list = dr?.accounts || [];
+    console.log(`\n■ ★3日以上1本も公開されていない有料のアカウント: ${list.length}件`);
+    for (const a of list) {
+      const last = a.lastPostedAt ? new Date(a.lastPostedAt).toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo' }) : 'なし';
+      console.log(`  @${a.username}（${a.name}）最後の公開 ${last} / 承認切れ${a.approvalExpired}件 / 失敗${a.failed}件`);
+    }
+    if (list.length === 0) console.log('  なし');
+    else console.log('  → 承認切れが続く方は「公開前の確認」をオフにするかのお伺いを、失敗は連携の切れを、その日のうちに三上様へ');
+  } catch (e) {
+    console.log(`\n■ 公開が止まっているお客様: 取得できませんでした（${String(e).slice(0, 80)}）`);
   }
 
   // ── 3. 直近のご質問（自動応答が答えられているか）
