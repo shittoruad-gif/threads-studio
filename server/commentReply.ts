@@ -27,7 +27,9 @@ export interface CommentItem {
 
 const RULES =
   "- 80文字以内。絵文字は0〜1個\n" +
-  "- コメントの内容に具体的に触れ、お礼か共感を一言。質問には答えられる範囲で答え、分からなければ「詳しくはDMで」\n" +
+  "- コメントの内容に具体的に触れ、お礼か共感を一言。質問には、投稿とお店の情報に書いてあることだけで答える\n" +
+  "- ⛔答えが投稿に書いていないときは、推測で中身を作らない（投稿に書き忘れがあっても、書いていない言葉・理由・中身を当てて書かない）。その場合は、お礼と「確認してまたお返事しますね」だけにする\n" +
+  "- ⛔「DMで」「DMください」「DMでお伝えします」に誘わない（読んだ人には怪しく見える）。予約・料金を聞かれたときだけ「プロフィールのリンクからどうぞ」と案内してよい\n" +
   "- 事実か分からない数字・料金・効果・実績を作らない。「必ず治る」「◯日で改善」などの断定をしない\n" +
   "- 売り込みにしない。宣伝文・URL・ハッシュタグを入れない\n" +
   "- 店のオーナーが自分で打った短い返事に見える文にする。前置き・引用符なしで本文だけ";
@@ -36,8 +38,10 @@ const RULES =
  * コメントの種類ごとの返し方（2026-10-20 三上様「早急に進めて」・Threads集客講座 第03〜04回／他社noteの第5章）。
  *  - 一言（気になります・いいですね・わかる）→ お礼＋相手が答えやすい質問を1つ返して会話を広げる
  *    （Threadsは会話の続く投稿を広く出す。1往復で終わらせない）
- *  - 悩み・相談 → 共感を先に、答えられる範囲で一言、くわしくはDMで（断定・効果の約束はしない）
- *  - 質問 → 分かる事実だけ短く答える。料金・空き・効果など入力に無いことは「DMで」
+ *  - 悩み・相談 → 共感を先に、答えられる範囲で一言（断定・効果の約束はしない）
+ *  - 質問 → 分かる事実だけ短く答える。入力に無いことは作らず「確認してまたお返事しますね」
+ * ★2026-12-21 プレステージ様「AI作成したものをみても、曖昧でDMへの誘導など少し怪しい感じがします」：
+ *   「分からなければDMで」をやめ、推測で中身を作らせない。答えの分からない返信案には、お店の方へのひとことをカードに出す（needsOwnerAnswer）。
  *  - 体験・感想 → お礼と、その人の言葉を1つ拾って返す
  */
 export type CommentKind = "short" | "worry" | "question" | "other";
@@ -53,8 +57,8 @@ export function commentKindOf(text: string): CommentKind {
 
 const KIND_RULES: Record<CommentKind, string> = {
   short: "- このコメントは短い一言です。お礼を言ったうえで、相手が一言で答えられる質問を1つだけ返し、会話を続けてください（例：「どのあたりが気になりましたか？」）。質問は1つだけ",
-  worry: "- このコメントは悩みや体の不調の話です。まず共感を一言。そのうえで、答えられる範囲で短く一言。くわしくは「よければDMで聞かせてください」で締める。原因の断定・効果の約束・受診の判断はしない",
-  question: "- このコメントは質問です。投稿と入力から分かる事実だけで短く答える。料金・空き状況・効果など分からないことは作らず「DMでお伝えしますね」にする",
+  worry: "- このコメントは悩みや体の不調の話です。まず共感を一言。そのうえで、答えられる範囲で短く一言。原因の断定・効果の約束・受診の判断はしない。DMには誘わない",
+  question: "- このコメントは質問です。投稿と入力から分かる事実だけで短く答える。答えが書いていないときは作らず、お礼と「確認してまたお返事しますね」にする",
   other: "- コメントの中の言葉を1つ拾って、それに触れて返す",
 };
 
@@ -67,6 +71,24 @@ export async function draftCommentReply(p: { commentText: string; commenter?: st
   const res: any = await invokeLLM({ temperature: 0.5, messages: [{ role: "user", content: prompt }] } as any);
   const out = String(res?.choices?.[0]?.message?.content ?? "").trim().replace(/^["「『]|["」』]$/g, "");
   return Array.from(out).length > 120 ? Array.from(out).slice(0, 120).join("") : out;
+}
+
+/** コメントが付いた自分の投稿の本文（作り直しのときにも投稿を読ませる。2026-12-21：作り直しでは投稿を渡しておらず、AIが中身を推測していた） */
+export async function parentTextOfComment(commentId: string, accessToken: string): Promise<string | null> {
+  try {
+    const c: any = await (await fetch(`https://graph.threads.net/v1.0/${encodeURIComponent(commentId)}?fields=root_post&access_token=${accessToken}`)).json();
+    const rootId = c?.root_post?.id ?? null;
+    if (!rootId) return null;
+    const r: any = await (await fetch(`https://graph.threads.net/v1.0/${encodeURIComponent(String(rootId))}?fields=text&access_token=${accessToken}`)).json();
+    return r?.text ? String(r.text) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 返信案が「確認してまたお返事しますね」＝AIでは答えが分からなかった（お店の方が書き足す必要がある） */
+export function needsOwnerAnswer(draft: string): boolean {
+  return /確認して(また|あとで|後ほど)?お返事/.test(String(draft || ""));
 }
 
 /** 投稿インテント：この返信（shortcode）に、文章入りで返信画面を開く */
@@ -132,6 +154,9 @@ export async function buildCommentReplyCards(items: CommentItem[]): Promise<unkn
         { type: "text", text: "返信の文案", size: "xs", color: "#6B7A78" },
         { type: "text", text: it.draft.slice(0, 300), size: "sm", color: "#13343B", wrap: true },
       );
+      if (needsOwnerAnswer(it.draft)) {
+        body.push({ type: "text", text: "この質問の答えは、投稿にもお店の情報にも書いていないため、AIでは分かりませんでした。答えをご存じなら「文章をコピーして自分で直す」で書き足してください。分からないときは、この文のままでも失礼になりません。", size: "xs", color: "#B45309", wrap: true });
+      }
     }
     return {
       type: "bubble", size: "mega",

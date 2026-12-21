@@ -2869,6 +2869,18 @@ export async function generateAutoPost(
           }
         }
       }
+      // ★肝心の言葉が無い問いかけ（shared/missingReferent.ts・2026-12-21 プレステージ様 acc33 #9234
+      //   「よく聞く言葉なんですけど、これってほかでも言いますか？」に言葉が無く、読んだ3人全員が「その言葉とは？」）。
+      //   読み手が返しようのない投稿なので、最後の1回・保証パスでも出さない。
+      {
+        const { missingReferent, missingReferentHint } = await import('../shared/missingReferent');
+        const mr = missingReferent(fullContent);
+        if (mr) {
+          console.warn(`[AutoPost] missingReferent: 「${mr}」の中身が本文に無い → ${lastAttempt ? '公開しない' : '作り直し'} account=${threadsAccountId}`);
+          noteReject('missingReferent', userId, threadsAccountId, postingTimeIndex, missingReferentHint(mr), { detail: mr, gaveUp: lastAttempt });
+          return false;
+        }
+      }
       // ★同じ場面は7日あける（shared/sceneCooldown.ts・2026-12-21 岩根様）。見送りが続いたアカウントだけ・最後の1回／保証パスでも出さない。
       //   枠が空いたら翌朝の補填と、2日続けてゼロのときの「お店の情報の追記のお願い」（server/zeroPostApology.ts）につながる。
       {

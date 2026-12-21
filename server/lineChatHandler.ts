@@ -2217,7 +2217,8 @@ export async function handlePostback(lineUserId: string, data: string): Promise<
     if (!draft) {
       // 保存が見つからない（ずいぶん前のカード等）。黙って別の文を送らず、作り直してお見せする。
       const { buildCommentReplyCards } = await import("./commentReply");
-      const fresh = await draftCommentReply({ commentText: String(cm.text || ""), commenter: cm.username ?? null, storeName: (user as any).storeName ?? null });
+      const { parentTextOfComment } = await import("./commentReply");
+      const fresh = await draftCommentReply({ commentText: String(cm.text || ""), commenter: cm.username ?? null, parentText: await parentTextOfComment(String(cm.id), acct.accessToken), storeName: (user as any).storeName ?? null });
       const cards = await buildCommentReplyCards([{ accountId: Number(acct.id), accountUsername: String(acct.threadsUsername), hasReplyScope: true, commentId: String(cm.id), shortcode: cm.shortcode ?? null, commenter: cm.username ?? null, commentText: String(cm.text || ""), draft: fresh, spam: false }]);
       return [textWithQuick("このカードの文案が残っていなかったため、まだ返信していません。下の文をご確認のうえ、もう一度「この文で送る」を押してください。", MENU_HINT), ...(cards as any[])];
     }
@@ -2245,7 +2246,8 @@ export async function handlePostback(lineUserId: string, data: string): Promise<
     const cm: any = await (await fetch(`https://graph.threads.net/v1.0/${encodeURIComponent(String(q.c))}?fields=id,text,username,shortcode&access_token=${acct.accessToken}`)).json();
     if (!cm?.id) return [textWithQuick("そのコメントが見つかりませんでした。", MENU_HINT)];
     const spam = looksLikeSpamComment(String(cm.text || ""), cm.username ?? null);
-    const draft = spam ? "" : await draftCommentReply({ commentText: String(cm.text || ""), commenter: cm.username ?? null, storeName: (user as any).storeName ?? null });
+    const { parentTextOfComment } = await import("./commentReply");
+    const draft = spam ? "" : await draftCommentReply({ commentText: String(cm.text || ""), commenter: cm.username ?? null, parentText: await parentTextOfComment(String(cm.id), acct.accessToken), storeName: (user as any).storeName ?? null });
     return (await buildCommentReplyCards([{ accountId: Number(acct.id), accountUsername: String(acct.threadsUsername), hasReplyScope: !(acct.hasReplyScope === false || acct.hasReplyScope === 0), commentId: String(cm.id), shortcode: cm.shortcode ?? null, commenter: cm.username ?? null, commentText: String(cm.text || ""), draft, spam }])) as any[];
   }
   if (q.m === "comments") {
