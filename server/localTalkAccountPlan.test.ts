@@ -66,18 +66,18 @@ describe("すでにある投稿から離して置く（2026-11-28）", () => {
 
 describe("自社の店の地元の会話は1日1本まで・町か体の話だけ（2026-12-04）", () => {
   const LT = LOCAL_TALK_ANGLE_ID;
-  it("玉島（5本/日）は5本に1本、金光（10本/日）は10本に1本まで", () => {
+  it("玉島・金光は3本に1本まで（2026-12-21 表示10万の目標で 5本に1本・10本に1本から変更）", () => {
     expect(localTalkCapped(localTalkPlanFor(10), ["qa", LT, "lesson"])).toBe(true);
-    expect(localTalkCapped(localTalkPlanFor(10), ["qa", "a", "b", "c", LT])).toBe(false);
-    expect(localTalkCapped(localTalkPlanFor(12), ["a", "b", "c", "d", "e", "f", "g", "h", LT])).toBe(true);
-    expect(localTalkCapped(localTalkPlanFor(12), ["a", "b", "c", "d", "e", "f", "g", "h", "i", LT])).toBe(false);
+    expect(localTalkCapped(localTalkPlanFor(10), ["qa", "a", LT])).toBe(false);
+    expect(localTalkCapped(localTalkPlanFor(12), [LT, "a"])).toBe(true);
+    expect(localTalkCapped(localTalkPlanFor(12), ["a", "b", LT])).toBe(false);
   });
   it("上限はお客様のアカウントには掛からない（表に無い・acc25 は上限なし）", () => {
     expect(localTalkCapped(localTalkPlanFor(999999), [LT])).toBe(false);
     expect(localTalkCapped(localTalkPlanFor(25), [LT])).toBe(false);
     expect(LOCAL_TALK.share).toBe(0.1); // 12/14 0.4→0.1（週2本の上限は shared/businessIdentity.ts）
   });
-  it("5本ずつ作ると、玉島は1日にちょうど1本", () => {
+  it("続けて作っても、玉島は3本に1本まで", () => {
     const plan = localTalkPlanFor(10)!;
     const recent: string[] = ["a", "b", "c", "d"];
     const made: string[] = [];
@@ -86,7 +86,7 @@ describe("自社の店の地元の会話は1日1本まで・町か体の話だ�
       const a = localTalkCapped(plan, recent) ? "lesson" : LT;
       made.push(a); recent.unshift(a);
     }
-    expect(made.filter((a) => a === LT)).toHaveLength(3);
+    expect(made.filter((a) => a === LT)).toHaveLength(5);
   });
   it("町とも体とも関係のない話は作り直し（実際に出た投稿）", () => {
     const places = ["倉敷市", "玉島", "玉島中央町"];

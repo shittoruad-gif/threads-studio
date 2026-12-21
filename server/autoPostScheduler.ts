@@ -851,7 +851,8 @@ export async function generateAutoPost(
         const { end } = bizId.jstDayRange(plannedAt);
         const around = await db.getAccountPostsBetween(threadsAccountId, new Date(end.getTime() - bizId.LOCAL_TALK_WEEKLY_DAYS * 86400_000), end);
         const { dayTexts, localTalkInWeek } = bizId.dayAndWeekCounts(around, plannedAt);
-        localTalkWeekCapped = bizId.localTalkWeeklyCapped(localTalkInWeek);
+        // ★自社の2店（LOCAL_TALK_ACCOUNT_PLAN capped）は週2本の上限を外し、3本に1本の上限だけにする（2026-12-21 三上様・表示10万の目標。1日の2/3は何のお店かの投稿のまま）
+        localTalkWeekCapped = bizId.localTalkWeeklyCapped(localTalkInWeek) && !localTalkPlanFor(threadsAccountId)?.capped;
         // 3案（ご本人が選ぶ）と◯✕アンケートの案づくりでは割り当てを数えない（指示だけ入れる）
         identityNeeded = serviceWords.length > 0 && !opts.collect
           && bizId.identityRequiredNow(dayTexts, serviceWords, slotsPerDayByAccount.get(threadsAccountId) ?? 3);
@@ -3841,6 +3842,7 @@ export async function processAutoPostGeneration(opts: AutoPostRunOptions = {}): 
                     const at = slotTimeFor(i) ?? new Date();
                     const { end } = bi.jstDayRange(at);
                     const rows = await db.getAccountPostsBetween(account.id, new Date(end.getTime() - bi.LOCAL_TALK_WEEKLY_DAYS * 86400_000), end);
+                    if (localTalkPlanFor(account.id)?.capped) return false; // 自社の2店は週の上限なし（3本に1本の上限だけ）
                     return bi.localTalkWeeklyCapped(bi.dayAndWeekCounts(rows, at).localTalkInWeek);
                   } catch { return true; }
                 })();

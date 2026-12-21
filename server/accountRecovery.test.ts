@@ -29,24 +29,24 @@ import { stepUpPerDay } from "../shared/accountRecovery";
 import { computeDailyCap } from "../shared/dailyCap";
 
 describe("本数を段階的に戻す（金光）", () => {
-  it("11/24から8本・12/01から10本・開始前とほかのアカウントは null", () => {
-    expect(stepUpPerDay(12, "2026-10-26", at("2026-11-23"))).toBeNull();
-    expect(stepUpPerDay(12, "2026-10-26", at("2026-11-24"))).toBe(8);
-    expect(stepUpPerDay(12, "2026-10-26", at("2026-11-30"))).toBe(8);
-    expect(stepUpPerDay(12, "2026-10-26", at("2026-12-01"))).toBe(10);
-    expect(stepUpPerDay(12, null, at("2026-12-20"))).toBe(10);
+  it("12/21から 6→8→10→12本（2026-12-21 表示10万の目標）・開始前とほかのアカウントは null", () => {
+    expect(stepUpPerDay(12, null, at("2026-12-20"))).toBeNull();
+    expect(stepUpPerDay(12, null, at("2026-12-21"))).toBe(6);
+    expect(stepUpPerDay(12, null, at("2026-12-23"))).toBe(8);
+    expect(stepUpPerDay(12, null, at("2026-12-26"))).toBe(10);
+    expect(stepUpPerDay(12, null, at("2026-12-30"))).toBe(12);
     expect(stepUpPerDay(36, null, at("2026-12-01"))).toBeNull();
   });
-  it("玉島：冷却（〜11/25）が明けてから 5→8→10", () => {
+  it("玉島：冷却（〜11/25）が明けてから5本、12/21から 8→10本", () => {
     expect(stepUpPerDay(10, "2026-11-25", at("2026-11-25"))).toBeNull();
     expect(stepUpPerDay(10, "2026-11-25", at("2026-11-26"))).toBe(5);
-    // 11/26 三上様「それで進めて」：5本で止める（8本・10本へは上げない）
-    expect(stepUpPerDay(10, "2026-11-25", at("2026-11-29"))).toBe(5);
     expect(stepUpPerDay(10, "2026-11-25", at("2026-12-06"))).toBe(5);
+    expect(stepUpPerDay(10, "2026-11-25", at("2026-12-21"))).toBe(8);
+    expect(stepUpPerDay(10, "2026-11-25", at("2026-12-26"))).toBe(10);
     expect(stepUpPerDay(10, "2026-11-30", at("2026-12-06"))).toBeNull();
   });
   it("段階の途中で冷却に入ったら、冷却明けも元へ戻す", () => {
-    expect(stepUpPerDay(12, "2026-11-27", at("2026-12-05"))).toBeNull();
+    expect(stepUpPerDay(12, "2026-12-24", at("2026-12-28"))).toBeNull();
   });
   it("天井も一緒に上がる（翌日へ回されない）", () => {
     expect(computeDailyCap({ contract: 3, rampCount: 8, rampCapped: false, carry: 0, maxExtra: Math.max(2, 8 - 3) } as any)).toBe(8);
