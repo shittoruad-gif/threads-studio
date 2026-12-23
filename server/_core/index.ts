@@ -334,6 +334,14 @@ async function startServer() {
             try {
               const { handleFreeText } = await import('../lineChatHandler');
               const { replyMessages } = await import('../lineNotify');
+              // ★お客様が書いた文を運営へその場で知らせる（2026-12-23・返事は待たせない）。
+              //   入力待ちの状態は、返事を作る前に読んでおく（返事の途中で状態が変わるため）。
+              try {
+                const dbm = await import('../db');
+                const st = await dbm.getLineChatState(lineUserId).catch(() => null);
+                const { noticeInboundText } = await import('../inboundNotice');
+                void noticeInboundText(lineUserId, text, Boolean(st?.state));
+              } catch { /* 知らせの失敗で返事を止めない */ }
               const msgs = await handleFreeText(lineUserId, text);
               if (msgs) {
                 await replyMessages(ev.replyToken, msgs, lineUserId);
