@@ -70,6 +70,21 @@ export function mediaAllowedForAccount(accountId: number | null | undefined, des
   return !ex.test(d);
 }
 
+/**
+ * スマホ・パソコンの画面を写した画像か（写真の説明で判定・2026-12-23 夜間整備）。
+ * ★自動応答は「進めないときは、止まった画面の写真を公式LINEに送ってください」とご案内しているのに、
+ *   届いた画像は全部「投稿に付ける写真」として預かっていた。acc25 はプロフィール画面のスクショが付いたまま 12/9 に公開され（#8502）、
+ *   12/23 は「プロフィールの画面を載せてみました」にご本人が✕（#9449）。acc42 はメッセージのやり取りの画面が付いた案が届いていた（#6167）。
+ *   画面の画像には名前・連絡先・やり取りが写ることがあるので、投稿には付けない。
+ * 看板やモニターのある店内の写真（「壁に画面が掛かっている」など）は外さないよう、画面そのものを写したと分かる言い方だけを拾う。
+ */
+export function looksLikeScreenshot(description: string | null | undefined): boolean {
+  const d = String(description ?? "").normalize("NFKC").replace(/\s+/g, "");
+  if (!d) return false;
+  return /スクリーンショット|スクショ|画面キャプチャ/.test(d)
+    || /(スマートフォン|スマホ|携帯電話|パソコン|PC|アプリ|SNS|LINE|Threads|Instagram|ウェブサイト|Webサイト|ホームページ|ブラウザ|プロフィール|設定|ログイン|エラー|メッセージ)の?(操作|設定|編集|表示|入力|管理)?画面(です|に(は)?[^。]{0,30}(表示|が見え|が写)|が(写|表示)|を(写|撮))/i.test(d);
+}
+
 /** 生成プロンプトの末尾に足す文 */
 export function mediaPostNote(kind: string, description: string | null | undefined): string {
   const what = kind === "video" ? "動画" : "写真";
@@ -101,4 +116,4 @@ export function looksLikePhotoUseRequest(text: string): boolean {
 
 /** 写真の中身をAIに一言で説明させるときの指示（投稿文ではなく、選ぶ・書くための材料） */
 export const DESCRIBE_PROMPT =
-  "この写真に写っているものを、日本語で1〜2文・60字以内で説明してください。お店の中・外・道具・料理・季節の物など、見えるものだけを書く。人が写っていれば「人が写っている」とだけ書き、顔・年齢・体のことは書かない。推測で場所や店名を書かない。";
+  "この写真に写っているものを、日本語で1〜2文・60字以内で説明してください。お店の中・外・道具・料理・季節の物など、見えるものだけを書く。人が写っていれば「人が写っている」とだけ書き、顔・年齢・体のことは書かない。推測で場所や店名を書かない。スマホやパソコンの画面を写した画像（スクリーンショット）なら、最初に「スクリーンショット：」と書く。";

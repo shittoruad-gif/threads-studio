@@ -12,6 +12,7 @@
  *  - 今ある行は変えない・消さない。足すだけ。
  */
 
+import { mentionsPersonName } from './personName';
 import { similarity, samenessKey } from './sameness';
 import { MATERIAL_MAX_LEN, type MaterialKind } from './materialLedger';
 
@@ -222,6 +223,7 @@ export function filterSiteHarvested(
     const key = samenessKey(content);
     if (!kind || key.length < HARVEST.minLen) continue;
     if (SLOGAN_ONLY_RE.test(content) || SITE_VOLATILE_RE.test(content) || SITE_OUTCOME_RE.test(content)) continue;
+    if (mentionsPersonName(content)) continue; // 口コミを書いた方の名前など（2026-12-23）
     if (ng.some((w) => key.includes(w))) continue;
     if (groundedInPage(content, page) < SITE_HARVEST.grounded) continue;
     if (existing.some((e) => similarity(e, content) >= HARVEST.duplicate || samenessKey(e).includes(key))) continue;
@@ -340,6 +342,7 @@ export function replyPickPrompt(replies: readonly ReplyCandidate[]): string {
 - ほかのお店や会社の名前を出して比べているもの・値段の話
 - 個人が分かる話（名前・勤め先・病気・家族の事情）
 - 営業・勧誘、意味が取れないもの、きつい言い方のもの
+- 投稿で取り上げた食べ物・場所・言葉をけなす、または「そんなものは知らない・食べない」と打ち消しているもの
 
 多くて${REPLY_HARVEST.maxAdd * 2}件。選べるものが無ければ picks を空にする。
 

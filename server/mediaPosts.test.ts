@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { isProOrAbove, mediaPostsEnabledFor, pickMedia, mediaPostNote, MEDIA_POSTS, looksLikePhotoUseRequest, mediaAllowedForAccount } from "../shared/mediaPosts";
+import { readFileSync } from "node:fs";
+import { isProOrAbove, mediaPostsEnabledFor, pickMedia, mediaPostNote, MEDIA_POSTS, looksLikePhotoUseRequest, mediaAllowedForAccount, looksLikeScreenshot, DESCRIBE_PROMPT } from "../shared/mediaPosts";
 
 describe("写真・動画の自動投稿（プロ以上のみ）", () => {
   it("プロ・ビジネス（特別価格・モニター価格を含む）だけ", () => {
@@ -94,5 +95,42 @@ describe("アカウントごとに付けない写真（2026-11-30 玉島に施�
     for (const d of moveactPhotos) expect(mediaAllowedForAccount(12, d)).toBe(true);
     expect(mediaAllowedForAccount(25, null)).toBe(true);
     expect(mediaAllowedForAccount(null, "顔に鍼")).toBe(true);
+  });
+});
+
+// 2026-12-23 夜間整備：困りごとで送られた画面のスクショが、投稿の写真として公開されていた（acc25 #8502・#9449／acc42 #6167）
+describe("画面のスクショは投稿に付けない", () => {
+  it("本番で預かっていたスクショの説明（2件）と、よくある画面の説明は当たる", () => {
+    for (const t of [
+      "SNSのプロフィール画面のスクリーンショットです。画面内には人が写っています。",
+      "スマートフォンの画面にメッセージアプリが表示されており、日本語入力用のキーボードが見えます。メッセージのやり取りや操作メニューも写っています。",
+      "スクリーンショット：Threadsの設定画面です。",
+      "スマホのログイン画面が写っています。",
+    ]) expect(looksLikeScreenshot(t), t).toBe(true);
+  });
+  it("お店の写真は当たらない（画面のある店内・パソコン作業も）", () => {
+    for (const t of [
+      "人が2人写っています。紺色のTシャツの人が、ストライプのシャツを着てうつ伏せの人の背中に手を当てています。背景は窓と白いカーテンです。",
+      "受付の机にパソコンと花が置かれています。",
+      "壁に大きな画面が掛かった店内です。",
+      "スマートフォンを持つ手と着物の袖が写っています。",
+      "", null,
+    ]) expect(looksLikeScreenshot(t as any), String(t)).toBe(false);
+  });
+  it("説明の指示にスクショの書き方が入り、選ぶ所と預かる所の両方で外している", () => {
+    expect(DESCRIBE_PROMPT).toContain("スクリーンショット：");
+    const src = readFileSync("server/mediaItems.ts", "utf8");
+    expect(src).toMatch(/x\.kind === "image" && looksLikeScreenshot\(x\.description\)/);
+    expect(src).toMatch(/if \(looksLikeScreenshot\(desc\)\)[\s\S]{0,120}enabled=0/);
+  });
+  it("投稿に使わない画像は、お返しで文章を促し、運営にも知らせる", async () => {
+    const { SCREENSHOT_REPLY, NOT_ELIGIBLE_REPLY, imageReplyNeedsNotice } = await import("./mediaItems");
+    expect(SCREENSHOT_REPLY).toContain("投稿には使いません");
+    // 「スクショを送れば確認してお返しする」という各所のご案内と同じ約束をし、返信待ちの記録と必ず組にする
+    expect(SCREENSHOT_REPLY).toContain("運営が確認して");
+    expect(readFileSync("server/_core/index.ts", "utf8")).toMatch(/reply === SCREENSHOT_REPLY\) await recordScreenshot\(/);
+    expect(imageReplyNeedsNotice(SCREENSHOT_REPLY)).toBe(true);
+    expect(imageReplyNeedsNotice(NOT_ELIGIBLE_REPLY)).toBe(true);
+    expect(imageReplyNeedsNotice("写真を預かりました。")).toBe(false);
   });
 });

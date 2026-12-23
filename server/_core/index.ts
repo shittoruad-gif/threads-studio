@@ -229,8 +229,15 @@ async function startServer() {
               if (!u) {
                 await replyMessage(ev.replyToken, '写真を預かるには、先にアカウントの連携が必要です。メニューの「アカウント連携」からお願いします。');
               } else {
-                const { saveLineImage } = await import('../mediaItems');
-                await replyMessage(ev.replyToken, await saveLineImage(Number(u.id), String(ev.message.id)));
+                const { saveLineImage, imageReplyNeedsNotice, SCREENSHOT_REPLY, recordScreenshot } = await import('../mediaItems');
+                const reply = await saveLineImage(Number(u.id), String(ev.message.id));
+                await replyMessage(ev.replyToken, reply);
+                // ★困りごとの画面かもしれない画像は、文と同じく運営へ知らせる（2026-12-23・送り先は運営だけ）
+                if (reply === SCREENSHOT_REPLY) await recordScreenshot(Number(u.id), lineUserId).catch((e) => console.warn('[Media] 画面の画像の記録に失敗:', (e as Error)?.message));
+                if (imageReplyNeedsNotice(reply)) {
+                  const { noticeInboundText } = await import('../inboundNotice');
+                  void noticeInboundText(lineUserId, '（画像が届きました。操作の画面の可能性があります。LINEのトークでご確認ください）', false);
+                }
               }
             } catch (e) {
               console.error('[Media] 写真の受け取りに失敗:', e);

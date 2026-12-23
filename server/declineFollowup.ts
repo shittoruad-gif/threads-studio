@@ -18,6 +18,17 @@ import {
   EMPTY_PROPOSAL, dropAlreadyRegistered, isScheduleItem, isNavLabel, splitNgItems, mergeProposal, removeProposal, proposalMessage, proposalSize,
   type MaterialProposal,
 } from "@shared/declineFollowup";
+import { mentionsPersonName } from "@shared/personName";
+
+/** 個人の名前が入った項目を外す（案を作るとき・「足す」を押したときの両方・shared/personName.ts・2026-12-23） */
+export function dropPersonNames(p: MaterialProposal): { proposal: MaterialProposal; dropped: number } {
+  let dropped = 0;
+  const f = (xs: readonly string[] | undefined) => (xs ?? []).filter((x) => (mentionsPersonName(x) ? (dropped++, false) : true));
+  const proposal: MaterialProposal = {
+    ...p, strength: f(p.strength), realEpisodes: f(p.realEpisodes), faq: f(p.faq), menu: f(p.menu), realProofs: f(p.realProofs),
+  };
+  return { proposal, dropped };
+}
 
 /** 3案をまとめて見送ったときの印（db.ts と同じ文） */
 const CHOICE_ALL_SKIPPED_REASON = "3案すべてを見送り（本日は公開しない）";
@@ -121,6 +132,7 @@ export async function buildMaterialProposal(project: any, url: string): Promise<
     `- ホームページに書いてあることだけ。推測で補わない。数字は書いてあるとおり。\n` +
     `- すでに登録されている内容と同じ意味のものは出さない。\n` +
     `- 実例（realEpisodes）は「誰が・どんな場面で来たか」だけを書く。治った・改善した・痛みが消えた等の結果は書かない。\n` +
+    `- 個人の名前（口コミを書いた方・お客様・スタッフ。ニックネームやイニシャルも）は書かない。口コミから拾うときは「40代の女性」「産後の方」のように書く。\n` +
     `- 料金・価格・クーポンは出さない。\n` +
     `- 営業時間・受付時間・定休日・予約の決まりは出さない（登録している内容を正とする）。\n` +
     `- 登録内容とホームページで数字や事実が食い違うもの（例：登録「11年勤務」／ページ「10年以上勤務」）は、各項目に入れず discrepancies に「登録：〜／ページ：〜」の形で書く。\n` +
@@ -170,7 +182,9 @@ export async function buildMaterialProposal(project: any, url: string): Promise<
         ...ngDropped.slice(0, 5).map((d) => `使わない言葉「${d.word}」を含むため入れていない：${d.item}`),
       ],
     };
-    return { proposal, url: fetched.url };
+    const named = dropPersonNames(proposal);
+    if (named.dropped > 0) named.proposal.discrepancies.push(`個人の名前が入っていたため入れていない：${named.dropped}件`);
+    return { proposal: named.proposal, url: fetched.url };
   } catch (e) {
     console.error("[DeclineFollowup] ホームページの読み取りに失敗:", (e as Error)?.message);
     return { error: "内容の読み取りに失敗しました" };
@@ -304,12 +318,15 @@ export async function decideProposal(id: number, action: "apply" | "skip" | "und
     if (row.status !== "pending") return `この案はすでに「${row.status}」です。`;
     let proposal: MaterialProposal = EMPTY_PROPOSAL;
     try { proposal = { ...EMPTY_PROPOSAL, ...JSON.parse(row.proposal ?? "{}") }; } catch { /* 空のまま */ }
+    // ★12/23より前に作った案には、口コミの方の実名が残っている（#41・#50）。押されても名前の入った項目は足さない
+    const named = dropPersonNames(proposal);
+    proposal = named.proposal;
     const merged = mergeProposal({ strength: project.strength, counselingResult: project.counselingResult }, proposal);
     const before = JSON.stringify({ strength: project.strength, counselingResult: project.counselingResult });
     await database.execute(sql`UPDATE projects SET strength = ${merged.strength}, counselingResult = ${merged.counselingResult} WHERE id = ${project.id}`);
     await database.execute(sql`UPDATE materialProposals SET status = 'applied', beforeSnapshot = ${before}, decidedAt = NOW(), decidedBy = ${adminUserId} WHERE id = ${id}`);
     console.log(`[DeclineFollowup] 案 #${id} を反映（${merged.added}件を足した・project=${project.id}）`);
-    return `お店の情報に${merged.added}件を足しました（今の登録は消していません）。\n翌朝6時の投稿から使われます。\n取り消す場合は「元に戻す」を押してください。`;
+    return `お店の情報に${merged.added}件を足しました（今の登録は消していません）。${named.dropped > 0 ? `\n個人の名前が入っていた${named.dropped}件は足していません。` : ""}\n翌朝6時の投稿から使われます。\n取り消す場合は「元に戻す」を押してください。`;
   }
 
   // undo

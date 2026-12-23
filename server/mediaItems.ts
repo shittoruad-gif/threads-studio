@@ -9,7 +9,7 @@
 import crypto from "node:crypto";
 import { sql } from "drizzle-orm";
 import * as db from "./db";
-import { MEDIA_POSTS, DESCRIBE_PROMPT, pickMedia, mediaPostsEnabledFor, isProOrAbove, mediaAllowedForAccount } from "../shared/mediaPosts";
+import { MEDIA_POSTS, DESCRIBE_PROMPT, pickMedia, mediaPostsEnabledFor, isProOrAbove, mediaAllowedForAccount, looksLikeScreenshot } from "../shared/mediaPosts";
 
 const base = () => (process.env.APP_BASE_URL || "https://threads-studio.com").replace(/\/$/, "");
 const rows = (r: any): any[] => (Array.isArray(r?.[0]) ? r[0] : r ?? []);
@@ -36,7 +36,8 @@ async function describeImage(url: string): Promise<string | null> {
       temperature: 0.2,
       messages: [{ role: "user", content: [{ type: "text", text: DESCRIBE_PROMPT }, { type: "image_url", image_url: { url, detail: "low" } }] as any }],
     } as any);
-    const t = String(res?.choices?.[0]?.message?.content ?? "").trim();
+    // 末尾に「（37字）」と数を付けてくることがある（お返しの「写っているもの」にそのまま出るため外す・2026-12-23）
+    const t = String(res?.choices?.[0]?.message?.content ?? "").trim().replace(/\s*[（(]約?\d+文?字[）)]\s*$/, "");
     return t ? t.slice(0, 200) : null;
   } catch (e) {
     console.warn(`[Media] 写真の説明をとばしました: ${(e as Error)?.message}`);
@@ -44,11 +45,46 @@ async function describeImage(url: string): Promise<string | null> {
   }
 }
 
+/**
+ * 画面のスクショが届いたときのお返し（投稿には使わない）。
+ * 使い方・マニュアル・ご案内の各所で「お困りの画面のスクリーンショットを送っていただければ、こちらで確認してお返しします」と
+ * お約束しているので、それと同じことを言う。約束が守れるよう、運営への知らせと返信待ちの記録（recordScreenshot）を必ず組で行う。
+ */
+export const SCREENSHOT_REPLY = [
+  "画面の画像を受け取りました。運営が確認して、このトークにお返しします（この画像は投稿には使いません）。",
+  "",
+  "「どこで止まっているか・何をしたいか」をひとこと文章で添えていただけると、早くご案内できます。",
+].join("\n");
+
+/** 返信待ちの一覧（管理画面・朝の点検）に残す。続けて何枚も届いたときは、返信待ちが残っている間は1件にまとめる */
+export async function recordScreenshot(userId: number, lineUserId: string): Promise<void> {
+  const d: any = await db.getDb();
+  const open = rows(await d.execute(sql`SELECT id FROM supportQuestions WHERE userId=${userId} AND category=${SCREENSHOT_CATEGORY} AND repliedAt IS NULL AND handledAt IS NULL LIMIT 1`));
+  if (open.length) return;
+  await db.createSupportQuestion({
+    userId, lineUserId, source: "line", question: "（画面の画像が届きました。LINEのトークで画像をご確認ください）",
+    aiConfident: 0, needsHuman: 1, category: SCREENSHOT_CATEGORY,
+  } as any);
+}
+const SCREENSHOT_CATEGORY = "画面の画像";
+
+/** 写真の自動投稿の対象でないプランの方へのお返し（操作の画面を送った方もいるので、文で書けることも伝える） */
+export const NOT_ELIGIBLE_REPLY = [
+  "写真を付けた自動投稿は、プロプラン（ビジネスプランを含む）でお使いいただけます。",
+  "",
+  "操作でお困りの画面を送ってくださった場合は、「どの画面で・何をしたいか」をこのトークに文章で送ってください。続きをご案内します。",
+].join("\n");
+
+/** 運営にも知らせる画像か（投稿に使わない画像＝困りごとの画面かもしれない・2026-12-23） */
+export function imageReplyNeedsNotice(reply: string): boolean {
+  return reply === SCREENSHOT_REPLY || reply === NOT_ELIGIBLE_REPLY;
+}
+
 /** 公式LINEで送られた写真を預かる。結果はお返しの文 */
 export async function saveLineImage(userId: number, messageId: string): Promise<string> {
   if (!(await mediaAllowed(userId))) {
     // 2026-10-28 mode=on にしたので「準備中」の一文を外した
-    return "写真を付けた自動投稿は、プロプラン（ビジネスプランを含む）でお使いいただけます。";
+    return NOT_ELIGIBLE_REPLY;
   }
   const token = process.env.LINE_NOTIFY_CHANNEL_ACCESS_TOKEN;
   if (!token) return "ただいま写真を受け取れませんでした。少し時間をおいて、もう一度送ってください。";
@@ -65,6 +101,12 @@ export async function saveLineImage(userId: number, messageId: string): Promise<
   await d.execute(sql`INSERT INTO mediaItems (userId, token, kind, mime, data, source, sourceRef) VALUES (${userId}, ${tok}, 'image', ${mime}, ${buf}, 'line', ${messageId})`);
   const desc = await describeImage(`${base()}/m/${tok}.jpg`);
   if (desc) await d.execute(sql`UPDATE mediaItems SET description=${desc} WHERE token=${tok}`);
+  // ★画面のスクショは投稿に付けない（2026-12-23・shared/mediaPosts.ts looksLikeScreenshot）。
+  //   使わない印（enabled=0）にすると、公開URL（/m/…jpg）でも見えなくなる
+  if (looksLikeScreenshot(desc)) {
+    await d.execute(sql`UPDATE mediaItems SET enabled=0 WHERE token=${tok}`);
+    return SCREENSHOT_REPLY;
+  }
   const n = Number(rows(await d.execute(sql`SELECT COUNT(*) n FROM mediaItems WHERE userId=${userId} AND enabled=1`))[0]?.n ?? 0);
   return [
     "写真を預かりました。これから、1日1本の投稿にお店の写真を付けて出します（同じ写真は2週間あけて使います）。",
@@ -140,7 +182,7 @@ export async function pickMediaForUser(userId: number, accountId?: number | null
   const d: any = await db.getDb();
   const list = rows(await d.execute(sql`SELECT id, kind, description, usedCount, lastUsedAt, createdAt, enabled FROM mediaItems WHERE userId=${userId} AND enabled=1 ORDER BY id DESC LIMIT ${MEDIA_POSTS.maxItemsPerUser}`));
   // ★アカウントごとに付けない写真を外す（shared/mediaPosts.ts ACCOUNT_MEDIA_EXCLUDE・2026-11-30 玉島に施術の写真）
-  const allowed = list.filter((x: any) => mediaAllowedForAccount(accountId, x.description));
+  const allowed = list.filter((x: any) => mediaAllowedForAccount(accountId, x.description) && !(x.kind === "image" && looksLikeScreenshot(x.description)));
   const m = pickMedia(allowed.map((x: any) => ({ ...x, enabled: Number(x.enabled), usedCount: Number(x.usedCount) })));
   return m ? { id: Number(m.id), kind: String(m.kind), description: (m as any).description ?? null } : null;
 }
