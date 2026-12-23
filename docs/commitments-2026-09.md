@@ -985,3 +985,12 @@ FROM threadsAccounts ta WHERE ta.isActive=1 ORDER BY ta.id\""
 - 不自然な投稿（スクリプト）：0件。前日の中身の印 5アカウント（@esthe_prestige_r 2/2・@take_kouzaki201462 2/3・@shittoru_official 2/5・@beautysalon_sin 2/3・@saito_turuma 1/4 が「何のお店か分からない」）。試験の切り口：今日の公開前 1本（#9257 しっとる 10:03 承認待ち）と前日公開 1本（#9200）を読み取り消しなし。玉島「マシン」表現 0件。
 - 累計不足（判断待ち）：@miraclelink2026 38／@autoshop_zero 41／@black_eyes_1896 32／@tsurutaka_seikotsuin 73／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。@moveact_seitai は冷却中（12/23まで）。@miraclelink2026 は直近3日の公開 0件（今日は承認待ち1件）。
 - ピン留め確認 5アカウントすべて「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 3件（#80・#75・#63）。LINE 残り 3,721 通。ネタ帳：残り1件以下 17店。
+
+### 2026-12-24 朝の点検（木曜）
+- 本番は 6441b97＝origin/main の先頭と一致（Coolify デプロイ記録 12/24 00:09 JST 完了・ssh 経由で取得）。/api/health 200。6時の生成：17人・65枠・失敗16。AccountHealth 完了（34アカウント・restricted 0・missingAlerts 0・reachAlerts 0）。ramp cap 0件。
+- 昨日（12/23）の公開数で3件超：@moveact_pilates_tamashima 7・@moveact_seitai 7・@shittoru_official 5・@saito_turuma 4（いずれも補填の設定内）。
+- 枠の補充：@moveact_seitai 不足4・@moveact_pilates_tamashima 不足1・@beautysalon_sin 不足1 → --fill は0本（自社2つは同じ話・同じ言い回し、beautysalon_sin は1日の上限）。今日の本数は 4・7・3件で契約3件は入っているため再実行せず。
+- healthClaimGuard（14時間）：user 44668 5回・user 5002 2回・user 556 1回。
+- 不自然な投稿（スクリプト）：0件。目視：自社の未公開 #9554・#9531・#9525 に「だけで背中がラクになります」「これだけで…緩む」、#9539（@shittoru_official）に顔へ鍼を刺した写真（mediaItems 10）。いずれも試験の切り口ではないため取り消さず三上様の判断待ち。試験の切り口：公開前 #9558・#9559、公開済み7本を読み取り消しなし。玉島「マシン」表現 0件。
+- 累計不足（判断待ち）：@miraclelink2026 42／@autoshop_zero 45／@black_eyes_1896 32／@tsurutaka_seikotsuin 73／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。
+- ピン留め確認 6アカウントすべて「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 0件。LINE 残り 3,461 通。ネタ帳：残り1件以下 16店。
