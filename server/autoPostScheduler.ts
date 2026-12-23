@@ -2352,6 +2352,17 @@ export async function generateAutoPost(
             return false;
           }
         }
+        // ★問いかけの文に「？」を付け、答えにくい質問は作り直す（2026-12-23 三上様・shared/localTalk.ts）。最後の作り直しではそのまま進める。
+        {
+          const { addQuestionMarks, findHardQuestion, hardQuestionRetryHint } = await import('../shared/localTalk');
+          naturalMain = addQuestionMarks(naturalMain);
+          const hard = findHardQuestion(naturalMain);
+          if (hard && !lastAttempt) {
+            console.warn(`[AutoPost] hardQuestion: 答えにくい問いかけ → 作り直し userId=${userId} projectId=${project.id}`);
+            noteReject('hardQuestion', userId, threadsAccountId, postingTimeIndex, hardQuestionRetryHint(hard), { detail: `答えにくい問いかけ：${hard}` });
+            return false;
+          }
+        }
         const vague = findVagueName(naturalMain);
         if (vague && !lastAttempt) {
           console.warn(`[AutoPost] vagueName: 名前を伏せた言い方「${vague}」→ 作り直し userId=${userId} projectId=${project.id}`);

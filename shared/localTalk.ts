@@ -229,7 +229,7 @@ export function localTalkNote(opts: { places: readonly string[]; allowEmoji: boo
   const usedFrequentAll = (opts.usedOpeners?.frequent ?? []).filter(Boolean);
   const genericFresh = usedFrequentAll.length > 0 && !opts.relevantOnly;
   const emoji = opts.allowEmoji
-    ? '絵文字は「ときどき」。入れない回のほうが多くてよい。入れるなら1〜2個まで（上の「絵文字を1〜3個、毎回」の指示よりこちらを優先）。'
+    ? '問いかけがぶっきらぼうに聞こえないよう、絵文字か「笑」を1つ添える（最大2個。上の「絵文字を1〜3個、毎回」の指示よりこちらを優先）。'
     : '絵文字は使わない。';
   const avoidFood = opts.recentSeasonFood
     ? `- ★直近で「季節の食べ物」をもう聞いている（「${Array.from(opts.recentSeasonFood.replace(/[〇○◯]{2,}/g, '…')).slice(0, 60).join('')}」）。今回は食べ物・味覚・季節の話にしない。「〜の秋（冬）といえば」でも始めない。身近な場所や景色／方言・言い方の違い／暮らしのあるある のどれかで書く。\n`
@@ -254,7 +254,8 @@ export function localTalkNote(opts: { places: readonly string[]; allowEmoji: boo
 - ★実測（2026-12-04・全アカウントの地元の会話540本）：よく見られたのは「この土地の人にしか答えられない具体的な話」。運転・道（普段の3.4倍）／場所・景色（2.8倍）／食べ物・名物（2.5倍）／方言・言い方（1万回以上見られた投稿の多くがこれ）。天気・季節のあいさつ（1.3倍）と、どの町でも言える暮らしの話（0.9倍）は伸びない。迷ったら、方言・道・食べ物・場所から1つ選び、物の名前を1つ入れて聞く。
 ${(opts.winners ?? []).length ? `- ★このお店（自社）で実際によく読まれ、返信も付いた地元への問いかけ（形の手本）：${(opts.winners ?? []).map((w) => `「${Array.from(w).slice(0, 60).join('')}」`).join('')}。同じ物・同じ問いは使わず、物や場所や言い方を変えて、この形（この土地の物の名前を出して、一言で答えられることを聞く）で書く。ほかの地域の地名は、このお店の地域の物に置きかえる。\n` : ''}${avoidFood}${avoidSame}${avoidUsed}${opts.focus ? `- ★このお店の「地元の会話」の寄せ方（上の話題の種類より優先）：${opts.focus}\n` : ''}${genericFresh ? `- ★今回の話題は土地と関係のない暮らしの話なので、地名（${places}）は1つも書かない。「（地名）で、」「（地名）でタオルを干すとき」「（地名）でも〜な人」「（地名）の人に聞きたいです」のように地名を付け足さない。「笑」は付けない。体の不調（腰が重い・肩がこる など）の話にしない。` : `- 地名（${places}のどれか）は、話の中身として自然なときだけ1回入れる。「（県名）、秋の夜長に何してます？」のように地名を頭に付け足すだけの形はしない。地元の食べ物・場所の名前そのものが地名になっていればそれで十分（10/26 三上様「地域名を無理やり入れて不自然」）。`}
 - 1文目を「（地名）も冷え込んできましたね」「（地名）もすっかり冬ですね」「（地名）の冬は寒いですね」のような、地名＋季節・天気のあいさつにしない（どの町でも言える文になる）。聞きたい物・場所・言い方そのものから書き出す。
-- 最後は、地元の人が一言で答えられる具体的な小さな質問で終える（形の例：「〜派ですか？」「〜って言います？」「〜ですかね？」「〜教えてください」）。
+- 最後は、地元の人が一言で答えられる具体的な小さな質問で終える（形の例：「〜派ですか？」「〜って言います？」「〜ですかね？」「〜教えてください」）。質問の文は必ず「？」で終える（「〜ですか」「〜ますか」で止めない）。
+- ⛔「どうやって」「どのように」「どうすれば」「なぜ」「どうして」と聞く、考えないと答えられない質問は書かない。物の名前・場所の名前・AかBか・はい／いいえのどれかで答えられる質問にする。
 - 長さは${LOCAL_TALK.targetMin}〜${LOCAL_TALK.targetMax}字（長くても80字）。1〜3行。説明・理由・オチ・締めの挨拶は足さない。
 - 話し言葉で、きれいに整えすぎない。「…」「笑」「ー！」のような、人が打つ崩しを1つ入れてよい。
 - ${emoji}
@@ -303,7 +304,7 @@ export function findVagueName(text: string): string | null {
   const are = t.match(/(?<![ァ-ヶー])アレ(?![ァ-ヶー])[、,]?[^。\n「『]{0,14}[?？]/);
   if (are) return are[0];
   const first = t.split(/[。！!？?\n]/).map((x) => x.trim()).find(Boolean) ?? '';
-  const ano = first.match(/(?:あの|例の)(?:道|通り|橋|川|坂|角|店|場所|公園|景色|味|匂い|香り|音|曲|メロディ|飲み物|食べ物)[^、。]{0,8}/);
+  const ano = first.match(/(?:あの|例の)(?:道|通り|橋|川|坂|角|店|場所|公園|景色|味|匂い|香り|音|曲|メロディ|飲み物|食べ物|和菓子|お菓子|菓子|パン|料理|名物)[^、。]{0,8}/);
   return ano ? ano[0] : null;
 }
 
@@ -523,4 +524,34 @@ export function offTopicLocalTalk(text: string, places: readonly string[]): bool
 export function localTalkDue(plan: { everyN: number } | null | undefined, recentAngles: readonly string[] | null | undefined): boolean {
   if (!plan || !(plan.everyN >= 1)) return false;
   return !(recentAngles ?? []).slice(0, plan.everyN - 1).includes(LOCAL_TALK_ANGLE_ID);
+}
+
+/**
+ * 問いかけの文に「？」を付ける（2026-12-23 三上様「？や絵文字がない問いかけは印象が悪く聞こえる」）。
+ *   #9444「…どうやって思い出していますか」（？なし・絵文字なし）
+ * 「〜ですか」「〜ますか」「〜でしょうか」「〜ませんか」「〜ましたか」で止まっている文だけを直す（「。」で終わっていれば「？」に替える）。
+ */
+export function addQuestionMarks(text: string): string {
+  return String(text ?? '')
+    .replace(/((?:です|ます|でしょう|ません|ました|でした)か(?:ね)?)[。．]?(?=\s*(?:\n|$))/g, '$1？')
+    .replace(/((?:です|ます|でしょう|ません|ました|でした)か(?:ね)?)[。．](?=[^\n])/g, '$1？');
+}
+
+/**
+ * 答えにくい問いかけ（考えないと答えられない・やり方や理由を聞く）を見つける。無ければ null。
+ * 2026-12-23 三上様「返信に困るような質問の仕方はやめて」：#9444 に「良寛餅」「ここですか？…思い出し方ですか」と、何を聞かれたか迷う返信が付いた。
+ */
+export function findHardQuestion(text: string): string | null {
+  const sentences = String(text ?? '').split(/(?<=[。！!？?\n])/).map((x) => x.trim()).filter(Boolean);
+  for (const s of sentences) {
+    if (!/[?？]$|(?:です|ます|でしょう|ません)か(?:ね)?[。]?$|教えて/.test(s)) continue;
+    const m = s.match(/どうやって|どのように|どうすれば|どうしたら|どんなふうに|どんな風に|なぜ|どうして|どう(?:思|感じ|考え)/);
+    if (m) return Array.from(s).slice(0, 40).join('');
+  }
+  return null;
+}
+
+/** 答えにくい問いかけで作り直すときに渡す一言 */
+export function hardQuestionRetryHint(found: string): string {
+  return `前の案の質問「${found}」は、やり方や理由を聞いていて、読んだ人が返信に困る。「どうやって」「なぜ」「どう思う」を使わない。物の名前・場所の名前・AかBか・はい／いいえのどれかで答えられる質問に変え、文の終わりは「？」にする。`;
 }

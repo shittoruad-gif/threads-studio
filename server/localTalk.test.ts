@@ -163,10 +163,10 @@ describe("地元の会話：プロンプト", () => {
     expect(recentSeasonFoodTalk(["岡山もすっかり秋ですね。\nこの季節になると、ついつい食べたくなるものがあります。\n皆さんは何を食べたくなりますか？"])).not.toBeNull();
     expect(recentSeasonFoodTalk(["岡山もすっかり秋ですね。肌寒くなると、温かいものが恋しくなります。\n皆様はどんな秋の味覚を楽しんでいますか？"])).not.toBeNull();
   });
-  it("決まり（短い・地名1回・小さな質問で終える・宣伝なし・その日の出来事を言い切らない・絵文字はときどき）が入る", () => {
+  it("決まり（短い・地名1回・小さな質問で終える・宣伝なし・その日の出来事を言い切らない・絵文字か笑を1つ）が入る", () => {
     const n = localTalkNote({ places: ["倉敷", "玉島"], allowEmoji: true });
     expect(n).toContain("自分が最近したことの報告"); // 2026-11-10 acc42 #6695「ついにコタツ出しちゃいました」
-    for (const w of ["「倉敷」「玉島」", "20〜60字", "一言で答えられる", "国家資格", "な人へ", "その日の出来事", "ときどき", "1〜2個まで"]) expect(n, w).toContain(w);
+    for (const w of ["「倉敷」「玉島」", "20〜60字", "一言で答えられる", "国家資格", "な人へ", "その日の出来事", "絵文字か「笑」を1つ添える", "最大2個"]) expect(n, w).toContain(w);
     expect(n).not.toMatch(/https?:/);
     const plain = localTalkNote({ places: ["倉敷"], allowEmoji: false });
     expect(plain).toContain("絵文字は使わない");

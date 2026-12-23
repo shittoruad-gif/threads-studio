@@ -32,12 +32,12 @@ const RULES =
   "- ⛔「DMで」「DMください」「DMでお伝えします」に誘わない（読んだ人には怪しく見える）。予約・料金を聞かれたときだけ「プロフィールのリンクからどうぞ」と案内してよい\n" +
   "- 事実か分からない数字・料金・効果・実績を作らない。「必ず治る」「◯日で改善」などの断定をしない\n" +
   "- 売り込みにしない。宣伝文・URL・ハッシュタグを入れない\n" +
+  "- ⛔こちらから質問を返さない（「〜ですか？」「〜ですかね？」で終えない）。相手がもう一度返事を書かなくてよい、お礼・共感・答えだけの返信にする\n" +
   "- 店のオーナーが自分で打った短い返事に見える文にする。前置き・引用符なしで本文だけ";
 
 /**
  * コメントの種類ごとの返し方（2026-10-20 三上様「早急に進めて」・Threads集客講座 第03〜04回／他社noteの第5章）。
- *  - 一言（気になります・いいですね・わかる）→ お礼＋相手が答えやすい質問を1つ返して会話を広げる
- *    （Threadsは会話の続く投稿を広く出す。1往復で終わらせない）
+ *  - 一言（気になります・いいですね・わかる）→ お礼と一言だけ（2026-12-23 聞き返しはやめた）
  *  - 悩み・相談 → 共感を先に、答えられる範囲で一言（断定・効果の約束はしない）
  *  - 質問 → 分かる事実だけ短く答える。入力に無いことは作らず「確認してまたお返事しますね」
  * ★2026-12-21 プレステージ様「AI作成したものをみても、曖昧でDMへの誘導など少し怪しい感じがします」：
@@ -56,7 +56,8 @@ export function commentKindOf(text: string): CommentKind {
 }
 
 const KIND_RULES: Record<CommentKind, string> = {
-  short: "- このコメントは短い一言です。お礼を言ったうえで、相手が一言で答えられる質問を1つだけ返し、会話を続けてください（例：「どのあたりが気になりましたか？」）。質問は1つだけ",
+  // ★2026-12-23 三上様「こちらから聞き返すと、相手がまた返事を書くことになり面倒。普通の返信だけでよい」：聞き返しをやめた
+  short: "- このコメントは短い一言です。お礼と、コメントの言葉に触れた一言だけで返す。質問は返さない",
   worry: "- このコメントは悩みや体の不調の話です。まず共感を一言。そのうえで、答えられる範囲で短く一言。原因の断定・効果の約束・受診の判断はしない。DMには誘わない",
   question: "- このコメントは質問です。投稿と入力から分かる事実だけで短く答える。答えが書いていないときは作らず、お礼と「確認してまたお返事しますね」にする",
   other: "- コメントの中の言葉を1つ拾って、それに触れて返す",
@@ -70,7 +71,22 @@ export async function draftCommentReply(p: { commentText: string; commenter?: st
     `【コメント】${p.commenter ? `（@${p.commenter}）` : ""}\n${String(p.commentText).slice(0, 300)}\n\n【ルール】\n${RULES}\n${KIND_RULES[kind]}`;
   const res: any = await invokeLLM({ temperature: 0.5, messages: [{ role: "user", content: prompt }] } as any);
   const out = String(res?.choices?.[0]?.message?.content ?? "").trim().replace(/^["「『]|["」』]$/g, "");
-  return Array.from(out).length > 120 ? Array.from(out).slice(0, 120).join("") : out;
+  const cut = Array.from(out).length > 120 ? Array.from(out).slice(0, 120).join("") : out;
+  return stripAskBack(cut);
+}
+
+/**
+ * 返信案の最後に付いた「聞き返し」の一文を落とす（2026-12-23 三上様「普通のコメントの返信だけで大丈夫」）。
+ * 前にお礼や答えの文が残るときだけ落とす（聞き返しの一文しか無いときは、空にしないためそのまま返す）。
+ */
+export function stripAskBack(draft: string): string {
+  const src = String(draft ?? "").trim();
+  const E = "(?:[\\uD83C-\\uDBFF][\\uDC00-\\uDFFF]|[\\u2600-\\u27BF]|\\uFE0F)";
+  // 前の文（。！改行・絵文字で終わる）＋ 最後の「？」で終わる一文
+  const m = src.match(new RegExp(`^([\\s\\S]*(?:[。！!\\n]|${E}))[ \\t　]*([^。！!？?\\n]*[?？]${E}*)$`));
+  if (!m) return src;
+  const rest = m[1].trim();
+  return Array.from(rest).length >= 6 ? rest : src;
 }
 
 /** コメントが付いた自分の投稿の本文（作り直しのときにも投稿を読ませる。2026-12-21：作り直しでは投稿を渡しておらず、AIが中身を推測していた） */
