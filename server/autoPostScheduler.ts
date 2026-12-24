@@ -101,6 +101,7 @@ const AUTO_POST_STYLE_ADDENDUM = `
 - 全部説明しようとする（原因→理由→解決→行動まで1投稿に詰める）。人間は言い切って終わる。
 - です・ます の機械的な連続。体言止め・「〜って」の引用・「…」の余韻でリズムを作る（「〜ですよね」は下の【問いかけのルール】どおり禁止なので使わない）。
 - 主語と述語がねじれた文（「Moveactは、体って変わらないですよね」等）は絶対に書かない。
+- 文末は「です・ます」を基本にする。2行目以降で、動詞や形容詞の言い切り（「〜する。」「〜なる。」「〜している。」「〜を行う。」）で文を終えない。お店の説明やコツを言い切りで書くと機械的に読める。名詞で終わる体言止めは使ってよい。問いかけの文は必ず「？」で終える。
 - 教科書のようにきれいに整いすぎた文。人間の投稿には少しの脱線・言い直し・つぶやきが混ざる。
 
 【炎上・信用低下の禁止（実際のThreads調査より・厳守）】
@@ -398,6 +399,7 @@ ${keepNote}
 - 「〜ですよね」「〜ますね」で同意を求めない。自分の感想は「〜と思う」「〜でした」と言い切る。
 - 連続する2つの文を同じ語尾にしない。
 - 体言止め（名詞で終わる文）や「〜って」の引用、「…」の余韻は使ってよい。文のリズムが人間らしくなる。
+- ただし、動詞や形容詞の言い切り（「〜する。」「〜なる。」「〜している。」）は体言止めではない。元の文が「です・ます」なら、2行目以降の文末は「です・ます」のままにする。
 
 ${voiceNote}
 【問いかけのルール】
@@ -2400,6 +2402,23 @@ export async function generateAutoPost(
         }
       } catch (e) { console.warn(`[AutoPost] angleGuard skipped: ${(e as Error)?.message}`); }
     }
+
+    // ★文末のととのえ（2026-12-24 三上様「投稿している文章の日本語が不自然すぎる」・shared/politeEnding.ts）。
+    //   「？」と句点は機械で補う。です・ます調のお店で、2行目以降に言い切り（〜する。〜を行う。）が混ざるものは作り直す。
+    //   お手本や口調が言い切りの方は対象にしない。最後の作り直しでは止めない（枠を捨てない）。
+    try {
+      const { finishPunctuation, findPlainEndings, samplesArePlain, plainEndingRetryHint } = await import('../shared/politeEnding');
+      const { isPoliteVoice } = await import('../shared/voiceGuard');
+      naturalMain = finishPunctuation(naturalMain);
+      if (isPoliteVoice(brandVoice) && !samplesArePlain((project as any).styleSamples || null)) {
+        const plain = findPlainEndings(naturalMain, { skipFirstLine: true });
+        if (plain.length > 0 && !lastAttempt) {
+          console.warn(`[AutoPost] plainEnding: 言い切りの文末が${plain.length}文 → 作り直し userId=${userId} projectId=${project.id}`);
+          noteReject('plainEnding', userId, threadsAccountId, postingTimeIndex, plainEndingRetryHint(plain), { detail: `言い切りの文末：${plain.length}文` });
+          return false;
+        }
+      }
+    } catch (e) { console.warn(`[AutoPost] plainEnding skipped: ${(e as Error)?.message}`); }
 
     // ★直近の投稿の使い回し（shared/jpQualityGuard.ts の findRepeatedPhrase）。
     //   2026-09-09 香取様が5本続けて「✕ 違う」を付けられた5本すべてに
