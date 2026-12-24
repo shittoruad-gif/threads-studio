@@ -39,6 +39,30 @@ export async function getItemUsage(itemIds: readonly number[]): Promise<ItemUsag
 }
 
 /**
+ * ご本人が「読んだ方の返信を紹介する」投稿を見送り続けているか（2026-12-24 夜間整備）。
+ * ★プレステージ様（acc22・33）は、返信を紹介する投稿に ✕ が3回（#9045・#9501・#9506）で公開は1回だった。
+ *   見送ったネタは休みになるが、次の返信がまた新しいネタとして入り、同じ型が届き続けていた。
+ *   基準は「見送り続けている切り口」と同じ（shared/declinedPatterns.ts declinedAngleIds・30日で3回以上かつ半分以上）。
+ *   同じ方の複数アカウントはまとめて数える。30日を過ぎれば自然に戻る。
+ */
+async function repliesDeclinedByOwner(projectId: string): Promise<boolean> {
+  const database = await db.getDb();
+  if (!database) return false;
+  try {
+    const { declinedAngleIds, ANGLE_DECLINE_DAYS } = await import("../shared/declinedPatterns");
+    const r = rowsOf(await database.execute(sql`
+      SELECT COALESCE(SUM(sp.clientRating = 'bad'), 0) AS bad, COALESCE(SUM(sp.status = 'posted'), 0) AS posted
+      FROM scheduledPosts sp JOIN materialItems mi ON mi.id = sp.materialItemId
+      WHERE mi.source = 'replies' AND sp.userId = (SELECT userId FROM projects WHERE id = ${projectId})
+        AND sp.createdAt >= DATE_SUB(NOW(), INTERVAL ${sql.raw(String(ANGLE_DECLINE_DAYS))} DAY)`))[0];
+    return declinedAngleIds([{ angle: "replies", bad: Number(r?.bad) || 0, posted: Number(r?.posted) || 0 }]).length > 0;
+  } catch (e) {
+    console.error("[MaterialLedger] 返信のネタの見送りを数えられませんでした（今までどおり選びます）:", e);
+    return false;
+  }
+}
+
+/**
  * 今日の1本に使うネタを選ぶ。ネタ帳が無い方は null（今までどおりの生成）。
  * @returns item＝使うネタ（無ければ null）／ledgerContents＝ネタ帳にある全ネタの本文（はじめの設定の答えから外すため）
  */
@@ -50,6 +74,10 @@ export async function pickLedgerItem(projectId: string, avoidWords: readonly str
   const avoid = avoidWords.map(normalizeMaterial).filter((w) => w.length >= 2);
   // ★skipItemIds：その日に落ち続けたネタ（shared/ledgerRejects.ts・2026-12-05）。渡し続けると全部の枠が同じ理由で落ちる
   const skipIds = [...items.filter((i) => avoid.some((w) => normalizeMaterial(i.content).includes(w))).map((i) => i.id), ...skipItemIds];
+  if (items.some((i) => i.source === "replies") && await repliesDeclinedByOwner(projectId)) {
+    console.log(`[AutoPost] 返信を紹介する投稿は、ご本人が見送り続けているため選ばない project=${projectId}`);
+    skipIds.push(...items.filter((i) => i.source === "replies").map((i) => i.id));
+  }
   // hasStories：話・よくある質問がネタ帳にあるか。話題（LINEの「話題として登録」）だけの方は、
   //   はじめの設定の体験談・よくある質問を今までどおり渡す（ネタ帳に移していないため）
   const hasStories = items.some((i) => i.kind === "episode" || i.kind === "faq");

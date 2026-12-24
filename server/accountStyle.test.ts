@@ -37,6 +37,15 @@ describe("金光の書き方の決まり（2026-11-24）", () => {
     expect(p.area).toBe("浅口市");
   });
 
+  it("決めゼリフは文ごと外す（「カラダが動けば、む」を残さない・2026-12-24）", () => {
+    const p = scrubProjectForAccount(12, { id: 1, usp: "カラダが動けば、ココロも弾む", strength: "完全予約制\nカラダが動けば、ココロも弾む\n国家資格", belief: "丁寧に見ます。カラダが動けば、ココロも弾む。予約制です。" } as any);
+    expect(p.usp).toBe("");
+    expect(p.strength).toBe("完全予約制\n国家資格");
+    expect(p.belief).toBe("丁寧に見ます。予約制です。");
+    // 語だけ外す決まり（マシン）は今までどおり
+    expect(scrubProjectForAccount(10, { id: 1, usp: "マシンピラティス完備\nカラダが動けば、ココロも弾む" } as any).usp).toBe("ピラティス完備");
+  });
+
   it("指示文：玉島はマシンの言い換え、金光は決まり文句の言い換えを書く", () => {
     expect(accountBannedNote(10)).toMatch(/機械・器具/);
     expect(accountBannedNote(12)).not.toMatch(/機械/);

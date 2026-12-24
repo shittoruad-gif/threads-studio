@@ -93,6 +93,10 @@ describe("アカウントごとに付けない写真（2026-11-30 玉島に施�
     expect(mediaAllowedForAccount(10, "マットの上で人が脚を上げてピラティスをしています。白い壁と木の床が見えます。")).toBe(true);
     expect(mediaAllowedForAccount(10, "スタジオの入口の写真。看板と植木が見える。")).toBe(true);
   });
+  it("しっとる（account 36・Web集客支援）にも金光の施術の写真を付けない（#9539・#9190・#9085）", () => {
+    for (const d of moveactPhotos) expect(mediaAllowedForAccount(36, d), d).toBe(false);
+    expect(mediaAllowedForAccount(36, "机の上にノートパソコンとコーヒーが置かれている。")).toBe(true);
+  });
   it("金光（account 12）やほかのお客様は今までどおり", () => {
     for (const d of moveactPhotos) expect(mediaAllowedForAccount(12, d)).toBe(true);
     expect(mediaAllowedForAccount(25, null)).toBe(true);

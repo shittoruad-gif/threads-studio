@@ -21,6 +21,12 @@ export interface AccountBannedRule {
   words: readonly string[];
   /** なぜ書かないか（ログ・作り直しの指示用） */
   reason: string;
+  /**
+   * お店の情報から外すとき、語だけでなく「文ごと」外すもの（決めゼリフ・決まり文句）。
+   * ★2026-12-24 夜間整備：登録の「カラダが動けば、ココロも弾む」から当たった所だけを抜いて「カラダが動けば、む」が残り、
+   *   acc12 の今日の主題に選ばれて「主題を書いていない」で24時間に11回作り直していた。
+   */
+  dropSentence?: RegExp;
   /** 言い換えも止めるときの一言（プロンプト・作り直しの指示に付ける） */
   paraphrase?: string;
 }
@@ -40,12 +46,14 @@ const MOVEACT_STOCK_PARAPHRASE = '「この辺りでも同じ悩みの方が多�
 export const ACCOUNT_BANNED_WORDS: Readonly<Record<number, AccountBannedRule>> = {
   10: {
     pattern: new RegExp(`マシン|ﾏｼﾝ|machine|リフォーマー|reformer|キャデラック|cadillac|${MOVEACT_STOCK.source}`, 'i'),
+    dropSentence: MOVEACT_STOCK,
     words: ['マシン', 'マシンピラティス', 'machine', 'リフォーマー', ...MOVEACT_STOCK_WORDS],
     reason: `Moveact 玉島ではマシンを使わない／${MOVEACT_STOCK_REASON}（運営の方針）`,
     paraphrase: `言い換え（機械・器具で支える 等）や、${MOVEACT_STOCK_PARAPHRASE}も書かない`,
   },
   12: {
     pattern: MOVEACT_STOCK,
+    dropSentence: MOVEACT_STOCK,
     words: [...MOVEACT_STOCK_WORDS],
     reason: `${MOVEACT_STOCK_REASON}（運営の方針）`,
     paraphrase: `${MOVEACT_STOCK_PARAPHRASE}も書かない`,
@@ -72,7 +80,13 @@ export function findAccountBannedWord(accountId: number | null | undefined, text
  */
 export function scrubBannedText(rule: AccountBannedRule, text: string): string {
   const g = new RegExp(rule.pattern.source, rule.pattern.flags.includes('g') ? rule.pattern.flags : rule.pattern.flags + 'g');
-  return text
+  const drop = rule.dropSentence;
+  const kept = !drop ? text : text.split('\n').flatMap((line) => {
+    if (!drop.test(line)) return [line];
+    const rest = (line.match(/[^。！？!?]*[。！？!?]+|[^。！？!?]+/g) ?? []).filter((x) => !drop.test(x)).join('');
+    return rest.trim() ? [rest] : [];
+  }).join('\n');
+  return kept
     .replace(g, '')
     .replace(/([、,・／/])\1+/g, '$1')
     .replace(/(^|\n)[、,・／/]\s*/g, '$1')
