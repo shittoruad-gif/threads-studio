@@ -85,6 +85,8 @@ describe("アカウントごとに付けない写真（2026-11-30 玉島に施�
   it("玉島（account 10）には施術の写真を付けない・説明の無い写真も付けない", () => {
     for (const d of moveactPhotos) expect(mediaAllowedForAccount(10, d), d).toBe(false);
     expect(mediaAllowedForAccount(10, null)).toBe(false);
+    for (const d of moveactPhotos) expect(mediaAllowedForAccount(36, d), d).toBe(false);
+    expect(mediaAllowedForAccount(36, "人が写っており、顔や首に刺さった針にワニ口クリップとカラフルなコードが接続されている。")).toBe(false);
     expect(mediaAllowedForAccount(10, "")).toBe(false);
   });
   it("玉島でもピラティスの写真は付ける", () => {

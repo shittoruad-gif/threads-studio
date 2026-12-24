@@ -59,6 +59,9 @@ export function pickMedia<T extends MediaCandidate>(items: readonly T[], now: nu
  */
 export const ACCOUNT_MEDIA_EXCLUDE: Readonly<Record<number, RegExp>> = {
   10: /鍼|針|はり|刺さ|刺し|棒状|施術|マッサージ|手を当て|触れ|を支え|揉/,
+  // ★同じ会員の3つ目のアカウント（会社の公式・店舗ではない）にも、金光の施術の写真が付いていた
+  //   （12/17・12/19・12/24 の3本。2026-12-24 三上様「しっとるのアカウントで鍼のことが投稿されてる」）。
+  36: /鍼|針|はり|刺さ|刺し|棒状|施術|マッサージ|手を当て|触れ|を支え|揉|横たわ|寝て|タオル/,
 };
 
 /** このアカウントに付けてよい写真か */
