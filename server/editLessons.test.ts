@@ -47,6 +47,11 @@ describe("毎回直しているところの決まり", () => {
     expect((n.match(/直す前：/g) ?? []).length).toBe(3);
     expect(n).toContain("直した後の文から事実を持ち込まない");
   });
+  it("お手本の改行を「 / 」に置き換えない（AIが記号ごと写す・#9301）", () => {
+    const n = buildEditLessonsNote([], [{ before: "1行目です。\n\n2行目です。", after: "直した1行目。\n直した2行目。" }]);
+    expect(n).not.toContain(" / ");
+    expect(n).toContain("直した1行目。\n直した2行目。");
+  });
   it("手直しが無ければ何も足さない", () => {
     expect(buildEditLessonsNote([], [])).toBe("");
   });

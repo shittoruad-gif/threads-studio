@@ -144,6 +144,14 @@ describe("句読点の整形（唯一の決定的書き換え）", () => {
     ]) expect(polishPunctuation(t)).toBe(t);
   });
 
+  it("行頭に写った区切りの「/ 」を外し、文中の「/」は変えない（#9301）", () => {
+    expect(polishPunctuation("痛みが出てくることがあります。\n / ご相談を多く受けています。\n / お気軽にどうぞ。"))
+      .toBe("痛みが出てくることがあります。\nご相談を多く受けています。\nお気軽にどうぞ。");
+    for (const t of ["平日 / 土日どちらも営業です。", "1/2の量で足ります。", "1行目です。\n\n2行目です。"]) {
+      expect(polishPunctuation(t)).toBe(t);
+    }
+  });
+
   it("絵文字が無い文は変えない", () => {
     const t = "揉むだけでは戻ります。原因は姿勢にあります。";
     expect(polishPunctuation(t)).toBe(t);

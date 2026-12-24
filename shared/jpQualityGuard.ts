@@ -231,6 +231,14 @@
  *   観察のみ:「〜ことはありませんか？」生成6本（前週15）。人間コーパス（旅館）で宿の告知に同じ族が3本（反応6以下）出た。
  *   「ですよね」31本（7.3%・前週9.8%）。禁止語・閾値は変更なし。
  *
+ * 週次リサーチ（2026-12-24・自社生成の実測。直近7日431本 vs 前週399本）:
+ *   決まり文句・族の公開は0本。「いませんか」1本は地元の会話の「迷いませんか。」（族の対象外・境界例）。
+ *   「んです/本」0.00、ひらがな率59%、字数81。「〜ことはありませんか？」生成3本（前週4）。
+ *   ★行頭に「 / 」が付いた公開が1本（#9301）。手直しの例の改行を「 / 」に置き換えて見せていた
+ *     （shared/editLessons.ts）のが原因と見られる。見せ方を直し、stripLeadingSlash を足した。
+ *   人間コーパス（豆腐屋）: 店が客に向けた「〜選んでいませんか。」が1本（2,696いいね）。
+ *     反応の大きい例は初めてだが、1アカウントの1本のため禁止語・閾値は変更なし。
+ *
  * ガードの原則:
  *   リライトはベストエフォートで、失敗しても「リライト前の文」という
  *   安全な代替が常にある。だからこのガードは**書き直さない**。
@@ -501,7 +509,16 @@ export function unfilledPlaceholderRetryHint(found: string): string {
  * 機械が付ける句読点の癖。句点を落として絵文字を文末扱いにする。
  */
 export function polishPunctuation(text: string): string {
-  return collapseDoubledParticle(text.replace(new RegExp('。(' + EMOJI_SRC + ')', 'g'), '$1'));
+  return collapseDoubledParticle(stripLeadingSlash(text).replace(new RegExp('。(' + EMOJI_SRC + ')', 'g'), '$1'));
+}
+
+/**
+ * 行頭に残った区切りの「/ 」を外す（#9301 の「\n / たきもと…」。2026-12-24）。
+ * プロンプトの中で改行の代わりに使った記号をAIが写したもの。
+ * 直後に空白があるものだけを対象にし、文中の「A / B」や「/」始まりのパスは変えない。
+ */
+export function stripLeadingSlash(text: string): string {
+  return text.replace(/^[ \t　]*\/[ \t　]+/gm, '');
 }
 
 /**
