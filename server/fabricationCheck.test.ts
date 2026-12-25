@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildFabricationPrompt, parseFabricationResult, removeFabricatedSentences, fabricationRetryHint } from '../shared/fabricationCheck';
+import { buildFabricationPrompt, parseFabricationResult, removeFabricatedSentences, fabricationRetryHint, ruleBasedFabrications } from '../shared/fabricationCheck';
 
 const draft = '腰の痛みで来られる方は多いです。\n今日は、50代の方が笑顔で報告してくれて嬉しかったです。\n\n無理をせず、早めにご相談ください。土浦・神立周辺で、学生さんのケガも診ています。';
 
@@ -130,5 +130,17 @@ describe('登録情報が上限を超えても、その日のネタ帳を落と�
     const facts = factsText([['a', 'あ'.repeat(9000)], ['b', 'い'.repeat(9000)], ['ネタ帳の話', '今日のネタ']], 12000);
     expect(facts.length).toBeLessThanOrEqual(12000);
     expect(facts).toContain('今日のネタ');
+  });
+});
+
+describe('登録に無いもてなしの言い切り（2026-12-25 acc38 #9606）', () => {
+  const t = '寒い朝、布団から出るのが億劫になる季節です。\n\n大分市の松岡整骨院では、毎朝あたたかいお茶をいれてお待ちしています。';
+  it('登録に無ければ止め、登録にあれば止めない', () => {
+    expect(ruleBasedFabrications(t, '松岡整骨院 大分市').map((x) => x.quote)).toEqual(['お茶をいれてお待ち']);
+    expect(ruleBasedFabrications(t, '待合でお茶をお出ししています')).toEqual([]);
+  });
+  it('問いかけ・飲食店の案内は止めない', () => {
+    expect(ruleBasedFabrications('もう暖房つけてますか？温かいお茶が恋しいですね。', '')).toEqual([]);
+    expect(ruleBasedFabrications('お茶やノンカクテルも用意しています。', '')).toEqual([]);
   });
 });

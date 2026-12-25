@@ -139,12 +139,22 @@ export function parseFabricationResult(raw: string, draft: string): FabricationI
 // 「今だけ」は「今だけでなく」の誤検出が出るので外した（2026-10-04 点検）
 const PRICE_WORDS = ['無料', '0円', '０円', 'タダ', '割引', '半額', '値引', '保証', '返金', '初回限定', 'キャンペーン'];
 
+/**
+ * 登録に無い「お店のもてなし」の言い切り（2026-12-25 夜間整備 acc38 #9606「毎朝あたたかいお茶をいれてお待ちしています」に✕）。
+ * 症例でも数字でもないため、AIの確認が「季節のあいさつ」と見て通していた。来た方が「出てこない」となる約束なので機械で止める。
+ * 直近60日 4,639本で当たるのはこの1本だけ（問いかけの「暖房つけてますか」、飲食店の「ドリンクも用意しています」は当たらない）。
+ */
+const HOSPITALITY_RE = /(お茶|紅茶|ハーブティー|コーヒー|珈琲|おしぼり|ブランケット|ひざ掛け|膝掛け|お菓子)[をも]?[^。！？!?\n]{0,8}(いれて|淹れて|入れて|ご?用意して|お出しして|温めて)[^。！？!?\n]{0,6}お待ち/;
+
 export function ruleBasedFabrications(draft: string, facts: string): FabricationItem[] {
   // ★「効果を保証するものではありません」のような打ち消しの注意書きは約束ではないので、先に外してから見る（2026-10-04 点検）
   const d = String(draft || '').replace(/(無料|保証|返金|割引)(する|される|を|は|が|も)?(ものでは|わけでは|では)?(ありません|ございません|しません|できません|いたしません|いたしかねます)/g, '');
   const f = String(facts || '');
-  return PRICE_WORDS.filter((w) => d.includes(w) && !f.includes(w))
+  const out: FabricationItem[] = PRICE_WORDS.filter((w) => d.includes(w) && !f.includes(w))
     .map((w) => ({ quote: w, kind: 'price' as const, reason: `「${w}」は登録に無い` }));
+  const host = d.match(HOSPITALITY_RE);
+  if (host && !f.includes(host[1]!)) out.push({ quote: host[0], kind: 'event', reason: `「${host[1]}」のもてなしは登録に無い` });
+  return out;
 }
 
 /** AIの指摘と機械の指摘を合わせる（同じ箇所は1つに） */
