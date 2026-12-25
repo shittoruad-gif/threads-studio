@@ -107,11 +107,13 @@ export async function reviewSamePoint(
   draft: string,
   recent: readonly (string | null | undefined)[],
   ctx: { businessType?: string | null; storeName?: string | null } = {},
+  // 同じ日の投稿だけと比べるとき（shared/sameDayTopic.ts）は1本からでも見る
+  minPosts: number = REPETITION_RULES.samePoint.minPosts,
 ): Promise<SamePointResult | null> {
   // 止める手段：本番の環境変数 SAME_POINT_REVIEW_OFF=1 で判定をやめる（判定の誤りで作り直しが増えたとき）
   if (process.env.SAME_POINT_REVIEW_OFF === "1") return null;
   const past = samePointCandidates(recent, draft);
-  if (past.length < REPETITION_RULES.samePoint.minPosts) return { same: false, index: 0, point: "", matched: null };
+  if (past.length < minPosts) return { same: false, index: 0, point: "", matched: null };
   try {
     const res: any = await invokeLLM({
       purpose: "same_point_review",

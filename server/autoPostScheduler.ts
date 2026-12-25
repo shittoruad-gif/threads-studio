@@ -44,6 +44,8 @@ import { nanoid } from "nanoid";
 import { approvedLocalTerms } from './localGeo';
 import { multiStoreLabels, pickStoreForPost, counselingStoreTexts } from "../shared/storeAreaPick";
 import { LEDGER_REJECT_LIMIT, LedgerRejectCounter } from "../shared/ledgerRejects";
+import { TopicRejectCounter, TOPIC_REJECT_LIMIT } from '../shared/topicRejects';
+import { SAME_DAY_ALLOWED_MARK, SAME_DAY_GUARD, retrySameDayTopic, sameDayRetryHint } from '../shared/sameDayTopic';
 
 // 自動投稿のローテーション。Threads講座の実測知見に合わせ、
 // 「共感・会話を生む短文型」を主力にし、売り込み色の強い型は頻度を絞る。
@@ -276,6 +278,9 @@ const lastRejectGuard = new Map<string, string>();
  */
 const ledgerItemBySlot = new Map<string, number>();
 const ledgerRejectCounter = new LedgerRejectCounter();
+/** いま書いている枠の「今日の主題」と、その主題がその日に落ちた回数（shared/topicRejects.ts・2026-12-25） */
+const topicBySlot = new Map<string, string>();
+const topicRejectCounter = new TopicRejectCounter();
 function noteReject(
   guard: string,
   userId: number,
@@ -294,6 +299,15 @@ function noteReject(
     .recordPostReject({ userId, threadsAccountId: accountId, guard, detail: opts.detail ?? hint, gaveUp: opts.gaveUp })
     .catch(() => undefined);
   noteLedgerReject(rk, guard, userId, accountId);
+  noteTopicReject(rk, guard, accountId);
+}
+/** いまの枠の「今日の主題」が落ちた回数を数え、上限に達したらその日は主題に選ばない */
+function noteTopicReject(rk: string, guard: string, accountId: number): void {
+  const topic = topicBySlot.get(rk);
+  if (!topic || /(Repaired|Shadow)$/.test(guard)) return;
+  if (topicRejectCounter.note(accountId, topic) === TOPIC_REJECT_LIMIT) {
+    console.warn(`[AutoPost] 主題「${topic.slice(0, 30)}」は今日${TOPIC_REJECT_LIMIT}回落ちたため、今日は主題に選ばない account=${accountId}`);
+  }
 }
 /** いまの枠の「今日のネタ」が落ちた回数を数え、上限に達したらその日は渡さない（shared/ledgerRejects.ts・2026-12-05） */
 function noteLedgerReject(rk: string, guard: string, userId: number, accountId: number): void {
@@ -1333,6 +1347,7 @@ export async function generateAutoPost(
         ? list.filter((x) => hitsSurveyAvoid(String(x ?? ''), surveyAvoid).length === 0 && !claimHit(x)) : list;
 
     let freshPlan: import('../shared/freshTopic').FreshTopicPlan | null = null;
+    topicBySlot.delete(rejectKey(userId, threadsAccountId, postingTimeIndex)); // 主題を指定しない回は数えない
     let freshNote = '';
     // ★見送りの予防（2026-09-30 三上様「1〜3を今夜進めて」・shared/freshTopic.ts の末尾）。
     //   直近7日に3回以上見送った方は、「同じ」の理由をお聞きできていなくても話題を回す（理由の返事は7件だけ）。
@@ -1389,7 +1404,7 @@ export async function generateAutoPost(
             + (rejectedLinesBySlot.get(rejectKey(userId, threadsAccountId, postingTimeIndex))?.length ?? 0),
           // ★ご本人が3回以上消している言葉を含む材料は、今日の主題にしない（10/8 #25：4回消している「文化勲章の授賞式」の材料が
           //   主題に選ばれ、「主題を書け」と「この言葉は書かない」がぶつかっていた）。末尾の助詞は外して材料と照らす
-          avoid: [...ngWords, ...stickyAvoid, ...ownerRemovedFirm.map((w) => w.replace(/[のへでをにはがと]+$/, '')).filter((w) => w.length >= 2)],
+          avoid: [...ngWords, ...stickyAvoid, ...topicRejectCounter.skipTopics(threadsAccountId), ...ownerRemovedFirm.map((w) => w.replace(/[のへでをにはがと]+$/, '')).filter((w) => w.length >= 2)],
           // 落ちた言い回しは公開まで残らないので、型の判定に足す（2026-10-18 acc36「よく聞く悩みです」）
           rejectedPhrases: await db.getRecentDupRejectPhrases(threadsAccountId, 48).catch(() => [] as string[]),
         });
@@ -1407,6 +1422,7 @@ export async function generateAutoPost(
             plan.topic = null;
           }
           freshPlan = plan;
+          if (plan.topic) topicBySlot.set(rejectKey(userId, threadsAccountId, postingTimeIndex), plan.topic);
           freshNote = ft.buildFreshTopicNote(plan, { omitTopic: localTalkTurn });
           topicAnchors = ft.topicAnchorWords(plan.topic, freshProtect);
           console.log(`[AutoPost] 話題を変える account=${threadsAccountId} 使いすぎ=${plan.overused.join('・') || 'なし'} 型=${(plan.frames ?? []).join('・') || 'なし'} 今日の主題=${plan.topic ?? '指定なし'}`);
@@ -2635,6 +2651,23 @@ export async function generateAutoPost(
         // ★ただし「同じような内容ばかり」の見送りが続いているお客様には、最後の1回でも同じ話は出さない（2026-12-21 岩根様 acc25：
         //   この1回で「講演会」が6日で6回出て、見送りが続いた。枠が空くのは翌朝の補填と素材の追記のお願いで埋める）。
         const finalGuarantee = guarantee && String(retryHint || '').includes('★最後の1本。') && !(await sceneState()).strict;
+        // ★ただし「同じ日の投稿」と同じ話なら、1回だけ別の話で書き直す（shared/sameDayTopic.ts・2026-12-25 acc36：
+        //   この1回を枠ごとに通り、ほぼ同じ文が同じ日に3本公開された）。書き直しの後は印を見て今までどおり通す＝枠は消えない
+        const todayPosts = sp?.same && finalGuarantee && !String(retryHint || '').includes(SAME_DAY_ALLOWED_MARK)
+          ? await (async () => {
+            const { start, end } = bizId.jstDayRange(fixedScheduledAt ?? getNextPostingTime(postingTimeIndex, bestHours));
+            return (await db.getAccountPostsBetween(threadsAccountId, start, end)).map((r) => r.content);
+          })() : [];
+        // ★上の判定が返す相手は1本だけで、今日の投稿とも同じなのに数日前の投稿を指すことがある（12/25 acc36 の相手は 12/22 の #9409）。
+        //   そのため、今日の投稿だけを相手にもう一度見る
+        const spToday = todayPosts.length > 0
+          ? await reviewSamePoint(naturalMain, todayPosts, { businessType: project.businessType, storeName: (project as any).storeName }, 1) : null;
+        if (spToday?.same) {
+          console.warn(`[AutoPost] samePoint: 今日の投稿と同じ話「${spToday.point}」→ 別の話で書き直し userId=${userId} account=${threadsAccountId}`);
+          noteReject(SAME_DAY_GUARD, userId, threadsAccountId, postingTimeIndex, sameDayRetryHint(spToday.point, todayPosts),
+            { detail: `${spToday.point} ← ${String(spToday.matched || '').replace(/\s+/g, '').slice(0, 30)}` });
+          return false;
+        }
         if (sp?.same && finalGuarantee) {
           console.warn(`[AutoPost] samePoint: 保証パスの最後の回のため、同じ話「${sp.point}」でも出す（承認カード） userId=${userId} account=${threadsAccountId}`);
         } else if (sp?.same) {
@@ -3969,6 +4002,20 @@ export async function processAutoPostGeneration(opts: AutoPostRunOptions = {}): 
                     hintNow, true, true,
                   );
                 }
+                if (!success) {
+                  success = await retrySameDayTopic({
+                    lastGuard: () => lastRejectGuard.get(rk),
+                    lastReason: () => lastRejectReason.get(rk),
+                    lastHint: SAFE_LAST_HINT,
+                    alreadySaved: slotAlreadySaved,
+                    generate: (h) => generateAutoPost(
+                      user.id, project, typeIdx, purposeIdx, account.id, i,
+                      eff.autoPostRequireApproval, acctHours, eff.postLength,
+                      slotTimeFor(i),
+                      h, true, true,
+                    ),
+                  });
+                }
                 if (success) {
                   guaranteedHere++;
                   anyApproval = true; // 承認カードを作ったので、まとめの案内を必ず送る
@@ -4400,6 +4447,14 @@ async function generateReplacementPostNow(userId: number, post: any): Promise<bo
         const hintNow = [g === 1 ? '' : (lastRejectReason.get(rk) ?? ''), g === TRIES ? REPLACEMENT_SAFE_LAST_HINT : guaranteeHint].filter(Boolean).join('\n');
         console.log(`[AutoPost] 代わりの投稿 保証 ${g}/${TRIES} user=${userId} account=${accountId}（未使用の材料 ${unused.length}件）`);
         ok = await generateAutoPost(userId, project, typeIdx, purposeIdx, accountId, 99, true, null, eff.postLength, at, hintNow, true, true, { avoidAngleIds });
+      }
+      if (!ok) {
+        ok = await retrySameDayTopic({
+          lastGuard: () => lastRejectGuard.get(rk),
+          lastReason: () => lastRejectReason.get(rk),
+          lastHint: REPLACEMENT_SAFE_LAST_HINT,
+          generate: (h) => generateAutoPost(userId, project, typeIdx, purposeIdx, accountId, 99, true, null, eff.postLength, at, h, true, true, { avoidAngleIds }),
+        });
       }
       if (!ok) console.warn(`[AutoPost] 代わりの投稿を保証でも書けず user=${userId} account=${accountId} 元=${canceledPostId}`);
     } catch (e) {
