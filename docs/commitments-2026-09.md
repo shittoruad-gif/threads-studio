@@ -1006,3 +1006,14 @@ FROM threadsAccounts ta WHERE ta.isActive=1 ORDER BY ta.id\""
 - 11:00 フォローの未処理 0件。返信待ち 1件（#85 斎藤様）。LINE 残り 3,397 通。ネタ帳：残り1件以下 19店。
 - ピン留め確認：6アカウントとも確認できず（Mac の高負荷で Chrome が動かず、結果が出る前に打ち切り。DB は変更なし）。
 - 点検の実行：Chatwork アプリが約9コア使い続けて Mac で tsx が10分以上起動しないため、点検と補充はサーバー上の使い捨てコンテナ（本番と同じイメージ・--rm・メモリ上限つき）で実行した。終了後の残りなしを確認。
+
+### 2026-12-26 朝の点検（土曜）
+- 本番は 472e2ac＝origin/main の先頭と一致（Coolify デプロイ記録 12/26 00:10 JST 完了・ssh 経由で取得。コンテナのイメージタグも一致）。/api/health 200。AccountHealth 完了（34アカウント・restricted 0・missingAlerts 0・reachAlerts 0）。ramp cap 0件。
+- 昨日（12/25）の公開数で3件超：@moveact_pilates_tamashima 8・@moveact_seitai 6・@shittoru_official 5・@saito_turuma 4（ログの補填設定 10・10・5・4 の範囲内）。契約3件に届かなかったのは @sinseikotu 2・@beautysalon_sin 2・@matsusei5943 2。
+- 枠の補充：@tsugumi_kampo 不足2 → 2回とも0本で今日は1件（契約3件に2件不足。同じ言い回し・過去の投稿とほぼ同じ文・同じ話）。@moveact_seitai 不足4 → 今日6件で契約3件は入っているため対象外。
+- 不自然な投稿（スクリプト）：0件。目視（いずれも 8:15 時点で未公開・取り消しなし）：#9681 @ai_shinnkyuu（確認なしで 19:12 公開予定）「薬に頼りすぎない毎日」「頭痛改善コース」、#9643 @esthetic.salon_prestige「一度受けていただいただけでも見た目でわかる変化」、#9640 @takimoto_sora「朝の起き上がりも楽になりますよ」、#9702 @moveact_pilates_tamashima「耳たぶを外側に軽く引っ張ると筋肉がゆるみます」（23:49・試験の切り口ではない）。
+- 試験の切り口：今日の公開前 #9699・#9654・#9689 と昨日公開 #9611・#9614・#9617・#9620 を読み取り消しなし。玉島「マシン」表現 0件（今日の予定分）。
+- 累計不足（判断待ち）：@miraclelink2026 44／@autoshop_zero 42／@black_eyes_1896 33／@tsurutaka_seikotsuin 73／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。
+- @miraclelink2026：12/20〜12/25 の公開 0件（見送り7・失敗1）。今日は承認待ち1件（12:00）。
+- 11:00 フォローの未処理 0件。返信待ち 1件（#85 斎藤様・12/24〜）。LINE 残り 3,337 通。ネタ帳：残り1件以下 19店。ピン留め確認 6アカウントとも「ピン留めなし」。
+- TokenRefresh：@yokunaru4976seitai（契約中の一覧には無い）は更新失敗のまま、期限は 12/24 で切れている。
