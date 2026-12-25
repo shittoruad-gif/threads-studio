@@ -2403,6 +2403,26 @@ export async function generateAutoPost(
       } catch (e) { console.warn(`[AutoPost] angleGuard skipped: ${(e as Error)?.message}`); }
     }
 
+    /** 言い切りの文末だけを「です・ます」に直す（直せなければ元のまま・shared/politeEnding.ts） */
+    const repairPlainEndings = async (text: string): Promise<string> => {
+      try {
+        const pe = await import('../shared/politeEnding');
+        const plain = pe.findPlainEndings(text, { skipFirstLine: true });
+        if (plain.length === 0) return text;
+        const res = await invokeLLM({ purpose: 'post_plain_ending_repair', temperature: 0.1, messages: [{ role: 'user', content: pe.plainEndingRepairPrompt(plain) }] } as any);
+        const fixed = pe.applyPlainEndingRepair(text, plain, (res.choices[0]?.message?.content ?? '').toString());
+        if (!fixed) return text;
+        console.log(`[AutoPost] 言い切りの文末${plain.length}文 → 文末だけ直した（作り直さない） userId=${userId} account=${threadsAccountId}`);
+        if (!isDryRun()) void db.recordPostReject({ userId, threadsAccountId, guard: 'plainEndingRepaired', detail: `言い切りの文末：${plain.length}文` }).catch(() => undefined);
+        return fixed;
+      } catch (e) { console.warn(`[AutoPost] 文末の直しをとばしました: ${(e as Error)?.message}`); return text; }
+    };
+    const politeTarget = async (): Promise<boolean> => {
+      const { isPoliteVoice } = await import('../shared/voiceGuard');
+      const { samplesArePlain } = await import('../shared/politeEnding');
+      return isPoliteVoice(brandVoice) && !samplesArePlain((project as any).styleSamples || null);
+    };
+
     // ★文末のととのえ（2026-12-24 三上様「投稿している文章の日本語が不自然すぎる」・shared/politeEnding.ts）。
     //   「？」と句点は機械で補う。です・ます調のお店で、2行目以降に言い切り（〜する。〜を行う。）が混ざるものは作り直す。
     //   お手本や口調が言い切りの方は対象にしない。最後の作り直しでは止めない（枠を捨てない）。
@@ -2411,6 +2431,8 @@ export async function generateAutoPost(
       const { isPoliteVoice } = await import('../shared/voiceGuard');
       naturalMain = finishPunctuation(naturalMain);
       if (isPoliteVoice(brandVoice) && !samplesArePlain((project as any).styleSamples || null)) {
+        // ★先に、その文の文末だけを直す（2026-12-25）。作り直しは回数を使い切ると最後の1回で素通りするため、残っていた。
+        if (!opts.feature) naturalMain = await repairPlainEndings(naturalMain);
         const plain = findPlainEndings(naturalMain, { skipFirstLine: true });
         if (plain.length > 0 && !lastAttempt) {
           console.warn(`[AutoPost] plainEnding: 言い切りの文末が${plain.length}文 → 作り直し userId=${userId} projectId=${project.id}`);
@@ -2805,6 +2827,12 @@ export async function generateAutoPost(
     if (threadsAccountId && !localTalkTurn && (await import('../shared/accountStyle')).strictAccount(threadsAccountId)) {
       mainText = mainText.replace(/[\uD83C-\uD83E][\uDC00-\uDFFF]|[\u2600-\u27BF]|\uFE0F|\u200D/g, '').replace(/[ \t]+$/gm, '');
     }
+    // ★仕上げの文末（2026-12-25）。上の検査のあとで文が入れ替わったもの（重なりの言い換え・作り話の取り除き）と、
+    //   絵文字を外したあとに句点・「？」が無くなる行（自社アカウント）を、出す直前にもう一度ととのえる。
+    try {
+      if (!opts.feature && (await politeTarget())) mainText = await repairPlainEndings(mainText);
+      mainText = (await import('../shared/politeEnding')).finishPunctuation(mainText);
+    } catch (e) { console.warn(`[AutoPost] 仕上げの文末をとばしました: ${(e as Error)?.message}`); }
     // CTAはLLM出力を使わず、**登録済みリンクから機械的に**決める（shared/autoPostCta.ts）。
     // 固定文にしていた頃、公式LINEを持たない店舗が「LINEへどうぞ」と
     // 案内してしまう事故が起きた（2026-08-22 検出）。

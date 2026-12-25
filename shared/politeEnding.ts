@@ -64,3 +64,52 @@ export function samplesArePlain(styleSamples: string | null | undefined): boolea
 export function plainEndingRetryHint(found: string[]): string {
   return `- 「${found[0].slice(0, 30)}」のように、動詞や形容詞の言い切り（〜する。〜なる。〜している。）で終わる文がある。文末は「です・ます」にそろえる（名詞で終わる体言止めは使ってよい）。`;
 }
+
+/**
+ * 言い切りの文末だけを「です・ます」に直してもらう指示（2026-12-25）。
+ * ★作り直しだけでは残った：12/25 朝の56本のうち10本に言い切りが残っていた。ほかの検査で作り直しの回数を使い切ると、
+ *   最後の1回は止めずに出す決まりのため。作り直さず、その文の文末だけを直す。
+ */
+export function plainEndingRepairPrompt(found: string[]): string {
+  return [
+    '次の文の文末だけを、ていねいな「です・ます」の形に直してください。',
+    '- 文末以外の言葉・順番・意味は一切変えない。言葉を足さない。',
+    '- 動詞は活用を変えて「ます」を付ける（例：ある。→あります。／緩む→緩みます／行う。→行います。／している。→しています。／いただいた。→いただきました。）。「あるです」「行うます」のように、元の形に「です」「ます」を足すだけの直し方はしない。',
+    '- 「〜だ。」は「〜です。」、「〜ない。」は「〜ません。」、形容詞（〜やすい。〜多い。）は「〜やすいです。」のように直す。',
+    '- 1行に1文、同じ順番で、直した文だけを返す。番号・説明・かぎかっこは書かない。',
+    '',
+    ...found,
+  ].join('\n');
+}
+
+const commonPrefix = (a: string, b: string): number => {
+  const x = Array.from(a), y = Array.from(b);
+  let i = 0;
+  while (i < x.length && i < y.length && x[i] === y[i]) i++;
+  return i;
+};
+
+/**
+ * 直してもらった文を元の文と入れ替える。文末以外が変わっている・言い切りが残っている・数が合わないときは null（使わない）。
+ */
+export function applyPlainEndingRepair(text: string, found: string[], reply: string): string | null {
+  const lines = String(reply ?? '').split('\n').map((l) => l.trim().replace(/^(?:[0-9０-９]+[.．)）]|[・\-])\s*/, '').replace(/^「(.*)」$/, '$1')).filter(Boolean);
+  if (found.length === 0 || lines.length !== found.length) return null;
+  let out = String(text ?? '');
+  for (let i = 0; i < found.length; i++) {
+    const src = found[i];
+    const srcCore = src.replace(/[。！!]+$/, '');
+    const tail = src.slice(srcCore.length);
+    let fixed = lines[i].replace(/[。！!]+$/, '');
+    const n = Array.from(srcCore).length;
+    const m = Array.from(fixed).length;
+    // 文末だけの直し：頭から同じ並びが続き、長さもほぼ同じ
+    if (commonPrefix(srcCore, fixed) < Math.max(2, n - 4) || m < n - 2 || m > n + 8) return null;
+    fixed = `${fixed}${tail || '。'}`;
+    // 「あるです」「行うます」のように、言い切りの形に足しただけの直しは使わない
+    if (/[るうくぐすつぬぶむ](?:です|ます)[。！!]*$/.test(fixed)) return null;
+    if (findPlainEndings(fixed).length > 0 || !out.includes(src)) return null;
+    out = out.replace(src, fixed);
+  }
+  return out;
+}

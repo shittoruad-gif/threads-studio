@@ -22,3 +22,27 @@ describe('文末のととのえ', () => {
     expect(samplesArePlain('今日も走ります。')).toBe(false);
   });
 });
+
+describe("言い切りの文末だけを直す（2026-12-25）", () => {
+  it("文末だけ変わった直しは入れ替える", async () => {
+    const { applyPlainEndingRepair, findPlainEndings } = await import("../shared/politeEnding");
+    const text = "朝、腰が重い。\n骨の歪みが原因のこともある。\n今日の体調に目を向ける。";
+    const found = findPlainEndings(text, { skipFirstLine: true });
+    const out = applyPlainEndingRepair(text, found, "骨の歪みが原因のこともあります。\n今日の体調に目を向けます。");
+    expect(out).toBe("朝、腰が重い。\n骨の歪みが原因のこともあります。\n今日の体調に目を向けます。");
+  });
+  it("「あるです」「行うます」・直っていない・数が合わない・文末以外が変わった直しは使わない", async () => {
+    const { applyPlainEndingRepair } = await import("../shared/politeEnding");
+    const text = "朝です。\n無理なく整える方法もある。";
+    const found = ["無理なく整える方法もある。"];
+    expect(applyPlainEndingRepair(text, found, "無理なく整える方法もあるです。")).toBeNull();
+    expect(applyPlainEndingRepair(text, found, "無理なく整える方法もある。")).toBeNull();
+    expect(applyPlainEndingRepair(text, found, "無理なく整える方法もあります。\nもう1行")).toBeNull();
+    expect(applyPlainEndingRepair(text, found, "どなたでも無理なく整える方法があります。")).toBeNull();
+    expect(applyPlainEndingRepair("整体を行う。", ["整体を行う。"], "整体を行うます。")).toBeNull();
+  });
+  it("句点の無い行は、句点を付けて直す", async () => {
+    const { applyPlainEndingRepair } = await import("../shared/politeEnding");
+    expect(applyPlainEndingRepair("朝です。\nこれだけで背中が伸びやすくなる\n", ["これだけで背中が伸びやすくなる"], "これだけで背中が伸びやすくなります")).toContain("伸びやすくなります。");
+  });
+});
