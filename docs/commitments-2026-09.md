@@ -994,3 +994,15 @@ FROM threadsAccounts ta WHERE ta.isActive=1 ORDER BY ta.id\""
 - 不自然な投稿（スクリプト）：0件。目視：自社の未公開 #9554・#9531・#9525 に「だけで背中がラクになります」「これだけで…緩む」、#9539（@shittoru_official）に顔へ鍼を刺した写真（mediaItems 10）。いずれも試験の切り口ではないため取り消さず三上様の判断待ち。試験の切り口：公開前 #9558・#9559、公開済み7本を読み取り消しなし。玉島「マシン」表現 0件。
 - 累計不足（判断待ち）：@miraclelink2026 42／@autoshop_zero 45／@black_eyes_1896 32／@tsurutaka_seikotsuin 73／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。
 - ピン留め確認 6アカウントすべて「ピン留めなし」。11:00 フォローの未処理 0件。返信待ち 0件。LINE 残り 3,461 通。ネタ帳：残り1件以下 16店。
+
+### 2026-12-25 朝の点検（金曜）
+- 本番は 4e9985b＝origin/main の先頭と一致（Coolify デプロイ記録 12/25 04:39 JST 完了・ssh 経由で取得）。/api/health 200。6時の生成：17人・63枠・失敗12。AccountHealth 完了（34アカウント・restricted 0・missingAlerts 0・reachAlerts 0）。ramp cap 0件。
+- 昨日（12/24）の公開数で3件超：@moveact_pilates_tamashima 7・@shittoru_official 5・@moveact_seitai 4・@saito_turuma 4（補填・自社の+2の設定内。玉島7件は繰り越し込みとみられるが内訳は未確認）。
+- 枠の補充（2回実行）：@tsugumi_kampo 不足1 → 2回目で1本（#9632）補充し3件。@sinseikotu・@beautysalon_sin 不足1ずつ → 2回とも書けず今日は各2件（契約3件に1件不足。直近と同じ話・自然さ採点2/5）。@black_eyes_1896 不足1 → 契約の3件は入っている。@moveact_seitai 不足2 → 今日6件のため対象外。
+- healthClaimGuard（5時間）：user 78 8回（うち「これだけで楽になる約束」5回＝12/24夜の直しが効いている）・user 4667 6回（価格訴求）。
+- 不自然な投稿（スクリプト）：0件。目視（いずれも未公開・取り消しなし）：#9574 @hatsukaichitenjinseitai「手術を覚悟する前に体の使い方や歪みを見直す考え方もあります」、#9573 @takimoto_sora「3週間でグラウンドに戻れたケース」。試験の切り口：今日の公開前・昨日公開分を読み取り消しなし（#9611・#9614・#9617 しっとるは3本ほぼ同じ話）。玉島「マシン」表現 0件。
+- 累計不足（判断待ち）：@miraclelink2026 43／@autoshop_zero 42／@black_eyes_1896 30／@tsurutaka_seikotsuin 72／お試し：@shittoru.s 41・@tama.yurazoku 24。@esthe_prestige_r は個別設定1日1件のまま。
+- @miraclelink2026：最後の公開記録は 11/11。12/21 に1本承認・公開されたが 12/22 に「Threads上で見つからない」。ほかは承認されず日をまたいで見送りが続く。
+- 11:00 フォローの未処理 0件。返信待ち 1件（#85 斎藤様）。LINE 残り 3,397 通。ネタ帳：残り1件以下 19店。
+- ピン留め確認：6アカウントとも確認できず（Mac の高負荷で Chrome が動かず、結果が出る前に打ち切り。DB は変更なし）。
+- 点検の実行：Chatwork アプリが約9コア使い続けて Mac で tsx が10分以上起動しないため、点検と補充はサーバー上の使い捨てコンテナ（本番と同じイメージ・--rm・メモリ上限つき）で実行した。終了後の残りなしを確認。
