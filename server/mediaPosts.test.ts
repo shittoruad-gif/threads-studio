@@ -140,3 +140,28 @@ describe("画面のスクショは投稿に付けない", () => {
     expect(imageReplyNeedsNotice("写真を預かりました。")).toBe(false);
   });
 });
+
+describe("写真・動画をアカウントごとに預かる（2026-12-25）", () => {
+  it("行き先が決まっている写真は、そのアカウントにだけ付く", async () => {
+    const { mediaUsableOnAccount } = await import("../shared/mediaPosts");
+    expect(mediaUsableOnAccount(12, 12, [10, 12, 36])).toBe(true);
+    expect(mediaUsableOnAccount(12, 10, [10, 12, 36])).toBe(false);
+    expect(mediaUsableOnAccount(12, 36, [10, 12, 36])).toBe(false);
+  });
+  it("行き先が未定の写真は、アカウントが2つ以上の方ではどこにも付かない", async () => {
+    const { mediaUsableOnAccount } = await import("../shared/mediaPosts");
+    for (const a of [10, 12, 36]) expect(mediaUsableOnAccount(null, a, [10, 12, 36])).toBe(false);
+  });
+  it("アカウントが1つの方は、未定の写真もこれまでどおり使える", async () => {
+    const { mediaUsableOnAccount } = await import("../shared/mediaPosts");
+    expect(mediaUsableOnAccount(null, 5, [5])).toBe(true);
+    expect(mediaUsableOnAccount(undefined, 5, [5])).toBe(true);
+  });
+  it("つなぎ直して番号が変わった方（アカウント1つ）は、前の番号の写真も使える。2つ以上なら使わない", async () => {
+    const { mediaUsableOnAccount } = await import("../shared/mediaPosts");
+    expect(mediaUsableOnAccount(5, 9, [9])).toBe(true);
+    expect(mediaUsableOnAccount(5, 9, [9, 11])).toBe(false);
+    // 今もある別のアカウント用の写真は、1つだけの判定に関係なく付けない
+    expect(mediaUsableOnAccount(11, 9, [9, 11])).toBe(false);
+  });
+});

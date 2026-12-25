@@ -9,7 +9,7 @@
 import crypto from "node:crypto";
 import { sql } from "drizzle-orm";
 import * as db from "./db";
-import { MEDIA_POSTS, DESCRIBE_PROMPT, pickMedia, mediaPostsEnabledFor, isProOrAbove, mediaAllowedForAccount, looksLikeScreenshot } from "../shared/mediaPosts";
+import { MEDIA_POSTS, DESCRIBE_PROMPT, pickMedia, mediaPostsEnabledFor, isProOrAbove, mediaAllowedForAccount, looksLikeScreenshot, mediaUsableOnAccount, MEDIA_ACCOUNT_POSTBACK } from "../shared/mediaPosts";
 
 const base = () => (process.env.APP_BASE_URL || "https://threads-studio.com").replace(/\/$/, "");
 const rows = (r: any): any[] => (Array.isArray(r?.[0]) ? r[0] : r ?? []);
@@ -98,7 +98,10 @@ export async function saveLineImage(userId: number, messageId: string): Promise<
   const tok = crypto.randomBytes(16).toString("hex");
   const dup = rows(await d.execute(sql`SELECT id FROM mediaItems WHERE userId=${userId} AND source='line' AND sourceRef=${messageId} LIMIT 1`));
   if (dup.length) return "この写真はもう預かっています。";
-  await d.execute(sql`INSERT INTO mediaItems (userId, token, kind, mime, data, source, sourceRef) VALUES (${userId}, ${tok}, 'image', ${mime}, ${buf}, 'line', ${messageId})`);
+  // ★どのアカウント用か（2026-12-25）。アカウントが1つならそのアカウント。2つ以上なら選んでもらうまで未定（投稿に使わない）
+  const accts = await activeAccounts(userId);
+  const dest = accts.length === 1 ? accts[0]!.id : null;
+  await d.execute(sql`INSERT INTO mediaItems (userId, threadsAccountId, token, kind, mime, data, source, sourceRef) VALUES (${userId}, ${dest}, ${tok}, 'image', ${mime}, ${buf}, 'line', ${messageId})`);
   const desc = await describeImage(`${base()}/m/${tok}.jpg`);
   if (desc) await d.execute(sql`UPDATE mediaItems SET description=${desc} WHERE token=${tok}`);
   // ★画面のスクショは投稿に付けない（2026-12-23・shared/mediaPosts.ts looksLikeScreenshot）。
@@ -108,6 +111,15 @@ export async function saveLineImage(userId: number, messageId: string): Promise<
     return SCREENSHOT_REPLY;
   }
   const n = Number(rows(await d.execute(sql`SELECT COUNT(*) n FROM mediaItems WHERE userId=${userId} AND enabled=1`))[0]?.n ?? 0);
+  if (accts.length >= 2) {
+    return [
+      "写真を預かりました。どのアカウントの投稿に使うかを、下のボタンで選んでください。",
+      desc ? `写っているもの：${desc}` : "",
+      "",
+      "選ぶまで、この写真は投稿に使いません。続けて送った写真は、1回選べばまとめて同じアカウント用になります。",
+      "人の顔が写っている写真は、写っている方の了承がある写真だけにしてください。施術の前後の比較の写真は使えません。",
+    ].filter((l, i) => l || i === 2).join("\n");
+  }
   return [
     "写真を預かりました。これから、1日1本の投稿にお店の写真を付けて出します（同じ写真は2週間あけて使います）。",
     desc ? `写っているもの：${desc}` : "",
@@ -176,20 +188,65 @@ export async function intakeVideo(input: { email: string; videoUrl: string; titl
   return { ok: true, id };
 }
 
+/** いま使っているアカウント（番号と名前） */
+async function activeAccounts(userId: number): Promise<{ id: number; name: string }[]> {
+  const list: any[] = await db.getActiveThreadsAccounts(userId).catch(() => []);
+  return (list ?? []).map((a: any) => ({ id: Number(a.id), name: String(a.threadsUsername || a.threadsUserId || a.id) }));
+}
+
+/**
+ * 行き先を選ぶボタン（アカウントが2つ以上で、行き先の決まっていない写真があるときだけ。無ければ null）。
+ * 公式LINEで写真を預かったお返しに付ける。
+ */
+export async function mediaAccountChoices(userId: number): Promise<{ label: string; data: string }[] | null> {
+  const accts = await activeAccounts(userId);
+  if (accts.length < 2) return null;
+  const d: any = await db.getDb();
+  const n = Number(rows(await d.execute(sql`SELECT COUNT(*) n FROM mediaItems WHERE userId=${userId} AND enabled=1 AND source='line' AND threadsAccountId IS NULL`))[0]?.n ?? 0);
+  if (n === 0) return null;
+  return accts.slice(0, 10).map((a) => ({ label: `@${a.name}`, data: `m=${MEDIA_ACCOUNT_POSTBACK}&a=${a.id}` }));
+}
+
+/**
+ * 行き先の決まっていない写真（公式LINEで預かったもの）を、まとめてこのアカウント用にする。お返しの文を返す。
+ * 行き先が決まっている写真は動かさない（空いているところを埋めるだけ）。ご本人のアカウントでなければ何もしない。
+ */
+export async function assignUnassignedMedia(userId: number, accountId: number): Promise<string> {
+  const accts = await activeAccounts(userId);
+  const target = accts.find((a) => a.id === Number(accountId));
+  if (!target) return "アカウントが見つかりませんでした。もう一度、写真を送ったあとのボタンから選んでください。";
+  const d: any = await db.getDb();
+  const res: any = await d.execute(sql`UPDATE mediaItems SET threadsAccountId=${target.id} WHERE userId=${userId} AND enabled=1 AND source='line' AND threadsAccountId IS NULL`);
+  const n = Number((Array.isArray(res) ? res[0] : res)?.affectedRows ?? 0);
+  if (n === 0) return "行き先の決まっていない写真はありません（預かった写真は、もうアカウントが決まっています）。";
+  const total = Number(rows(await d.execute(sql`SELECT COUNT(*) n FROM mediaItems WHERE userId=${userId} AND enabled=1 AND threadsAccountId=${target.id}`))[0]?.n ?? 0);
+  console.log(`[Media] 写真の行き先を決めました user=${userId} account=${target.id} 件数=${n}`);
+  return [
+    `@${target.name} の投稿に使う写真として預かりました（${n}枚）。`,
+    `これから、@${target.name} の1日1本の投稿に写真を付けて出します（同じ写真は${MEDIA_POSTS.reuseDays}日あけて使います）。`,
+    `@${target.name} 用に預かっている写真・動画：${total}点`,
+  ].join("\n");
+}
+
 /** 今日この人の1本に付けるもの（無ければ null） */
 export async function pickMediaForUser(userId: number, accountId?: number | null): Promise<{ id: number; kind: string; description: string | null } | null> {
   if (!(await mediaAllowed(userId))) return null;
   const d: any = await db.getDb();
-  const list = rows(await d.execute(sql`SELECT id, kind, description, usedCount, lastUsedAt, createdAt, enabled FROM mediaItems WHERE userId=${userId} AND enabled=1 ORDER BY id DESC LIMIT ${MEDIA_POSTS.maxItemsPerUser}`));
+  const list = rows(await d.execute(sql`SELECT id, kind, description, usedCount, lastUsedAt, createdAt, enabled, threadsAccountId FROM mediaItems WHERE userId=${userId} AND enabled=1 ORDER BY id DESC LIMIT ${MEDIA_POSTS.maxItemsPerUser}`));
+  // ★預かるときに決めた行き先のアカウントにだけ付ける（2026-12-25・shared/mediaPosts.ts mediaUsableOnAccount）
+  const activeIds = (await activeAccounts(userId)).map((a) => a.id);
   // ★アカウントごとに付けない写真を外す（shared/mediaPosts.ts ACCOUNT_MEDIA_EXCLUDE・2026-11-30 玉島に施術の写真）
-  const allowed = list.filter((x: any) => mediaAllowedForAccount(accountId, x.description) && !(x.kind === "image" && looksLikeScreenshot(x.description)));
+  const allowed = list.filter((x: any) => mediaUsableOnAccount(x.threadsAccountId == null ? null : Number(x.threadsAccountId), accountId, activeIds)
+    && mediaAllowedForAccount(accountId, x.description) && !(x.kind === "image" && looksLikeScreenshot(x.description)));
   const m = pickMedia(allowed.map((x: any) => ({ ...x, enabled: Number(x.enabled), usedCount: Number(x.usedCount) })));
   return m ? { id: Number(m.id), kind: String(m.kind), description: (m as any).description ?? null } : null;
 }
 
 /** 今日すでに写真・動画つきの投稿を作ったか（1日 perDay 本まで） */
-export async function mediaPostsToday(userId: number): Promise<number> {
+export async function mediaPostsToday(userId: number, accountId?: number | null): Promise<number> {
   const d: any = await db.getDb();
+  // ★写真をアカウントごとに預かるようにしたので、1日の本数もアカウントごとに数える（2026-12-25）
+  if (accountId != null) return Number(rows(await d.execute(sql`SELECT COUNT(*) n FROM scheduledPosts WHERE userId=${userId} AND threadsAccountId=${Number(accountId)} AND mediaItemId IS NOT NULL AND DATE(CONVERT_TZ(scheduledAt,'+00:00','+09:00'))=DATE(CONVERT_TZ(NOW(),'+00:00','+09:00'))`))[0]?.n ?? 0);
   return Number(rows(await d.execute(sql`SELECT COUNT(*) n FROM scheduledPosts WHERE userId=${userId} AND mediaItemId IS NOT NULL AND DATE(CONVERT_TZ(scheduledAt,'+00:00','+09:00'))=DATE(CONVERT_TZ(NOW(),'+00:00','+09:00'))`))[0]?.n ?? 0);
 }
 

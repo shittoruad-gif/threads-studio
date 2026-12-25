@@ -1195,6 +1195,8 @@ export type MaterialItem = typeof materialItems.$inferSelect;
 export const mediaItems = mysqlTable("mediaItems", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("userId").notNull(),
+  /** どのアカウント用か（NULL＝未定。2026-12-25・drizzle/0120） */
+  threadsAccountId: int("threadsAccountId"),
   token: varchar("token", { length: 40 }).notNull().unique(),
   kind: varchar("kind", { length: 10 }).notNull(),
   mime: varchar("mime", { length: 40 }).notNull(),

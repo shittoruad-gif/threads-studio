@@ -2043,6 +2043,11 @@ export async function handlePostback(lineUserId: string, data: string): Promise<
     await resetToDefaultRichMenu(lineUserId);
     return [{ type: "text", text: LINE_TEXTS.unlinked }];
   }
+  // ── 写真の行き先：どのアカウントの投稿に使うか（2026-12-25・server/mediaItems.ts）──
+  if (q.m === "mediaacc") {
+    const { assignUnassignedMedia } = await import("./mediaItems");
+    return [{ type: "text", text: await assignUnassignedMedia(user.id, Number(q.a)) }];
+  }
   // ── 固定投稿：作る → 内容を見る → 公開する まで、トークの中で終わらせる ──
   if (q.m === "makepin") {
     // ★複数アカウント運用では、先にどのアカウント用かを選んでもらう。

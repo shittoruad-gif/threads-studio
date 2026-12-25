@@ -231,7 +231,16 @@ async function startServer() {
               } else {
                 const { saveLineImage, imageReplyNeedsNotice, SCREENSHOT_REPLY, recordScreenshot } = await import('../mediaItems');
                 const reply = await saveLineImage(Number(u.id), String(ev.message.id));
-                await replyMessage(ev.replyToken, reply);
+                // ★アカウントが2つ以上の方には、どのアカウント用の写真かを選ぶボタンを付ける（2026-12-25）
+                const { mediaAccountChoices } = await import('../mediaItems');
+                const choices = imageReplyNeedsNotice(reply) ? null : await mediaAccountChoices(Number(u.id)).catch(() => null);
+                if (choices) {
+                  const { replyMessages } = await import('../lineNotify');
+                  const { textWithQuick } = await import('../lineChat');
+                  await replyMessages(ev.replyToken, [textWithQuick(reply, choices)]);
+                } else {
+                  await replyMessage(ev.replyToken, reply);
+                }
                 // ★困りごとの画面かもしれない画像は、文と同じく運営へ知らせる（2026-12-23・送り先は運営だけ）
                 if (reply === SCREENSHOT_REPLY) await recordScreenshot(Number(u.id), lineUserId).catch((e) => console.warn('[Media] 画面の画像の記録に失敗:', (e as Error)?.message));
                 if (imageReplyNeedsNotice(reply)) {

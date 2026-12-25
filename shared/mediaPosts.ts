@@ -64,6 +64,25 @@ export const ACCOUNT_MEDIA_EXCLUDE: Readonly<Record<number, RegExp>> = {
   36: /鍼|針|はり|刺さ|刺し|棒状|施術|マッサージ|手を当て|触れ|を支え|揉|横たわ|寝て|タオル/,
 };
 
+/**
+ * この写真・動画を、このアカウントの投稿に付けてよいか（預かるときに決めた行き先で判定・2026-12-25 三上様）。
+ * ★それまで写真は会員ごとに預かり、同じ会員のアカウント全部で使い回していた。店舗の施術の写真が、
+ *   別の店舗・会社の公式アカウントに付いて出た（玉島 11/30・公式 12/24）。説明文での歯止め（ACCOUNT_MEDIA_EXCLUDE）は
+ *   起きてから1件ずつ足す形だったので、預かる時点で「どのアカウント用か」を決める形に改めた。
+ *  - 行き先が決まっている：そのアカウントだけ。
+ *    ただし行き先のアカウントがもう無く、今のアカウントが1つだけなら使う（つなぎ直した方の写真を止めない）。
+ *  - 行き先が決まっていない：アカウントが1つの方はそのまま使う。2つ以上の方は、選ぶまでどこにも使わない。
+ */
+export function mediaUsableOnAccount(itemAccountId: number | null | undefined, accountId: number | null | undefined, activeAccountIds: readonly number[]): boolean {
+  const single = activeAccountIds.length <= 1;
+  if (itemAccountId == null) return single;
+  if (accountId != null && Number(itemAccountId) === Number(accountId)) return true;
+  return single && !activeAccountIds.includes(Number(itemAccountId));
+}
+
+/** 行き先を選ぶボタン（公式LINE）。押すと、行き先の決まっていない写真をまとめてそのアカウント用にする */
+export const MEDIA_ACCOUNT_POSTBACK = "mediaacc";
+
 /** このアカウントに付けてよい写真か */
 export function mediaAllowedForAccount(accountId: number | null | undefined, description: string | null | undefined): boolean {
   const ex = accountId == null ? undefined : ACCOUNT_MEDIA_EXCLUDE[Number(accountId)];
