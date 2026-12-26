@@ -53,7 +53,7 @@ async function notifyConnectCheck(userId: number, kind: 'mismatch' | 'same_as_ex
 }
 
 /** Threads連携の戻り（認可コード→トークン→プロフィール→保存）。handleCallback から呼ぶ */
-async function handleThreadsCallback(ctx: any, input: { code: string; expectedUsername?: string | null; intent?: 'first' | 'add' | 'reconnect' | null; device?: 'android' | 'iphone' | 'pc' | null }) {
+export async function handleThreadsCallback(ctx: any, input: { code: string; expectedUsername?: string | null; intent?: 'first' | 'add' | 'reconnect' | null; device?: 'android' | 'iphone' | 'pc' | null }) {
         const { exchangeCodeForToken, exchangeForLongLivedToken, getThreadsProfile } = await import("./threadsAuth");
         
         // Exchange code for short-lived token first to get profile info

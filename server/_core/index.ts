@@ -1663,6 +1663,13 @@ async function startServer() {
       <a class="btn" href="/post-history">投稿履歴を見る</a>`));
   });
 
+  // ★「押すだけ連携」のリンク（2026-12-27・server/connectInvite.ts）。画面（SPA）より先に受ける
+  {
+    const { registerConnectInvite } = await import('../connectInvite');
+    const { handleThreadsCallback } = await import('../routers');
+    registerConnectInvite(app, handleThreadsCallback as any);
+  }
+
   // ★Threads連携の出発点（2026-12-27・shared/mobileOAuth.ts）。許可画面へサーバーから送る。行き先は許可画面だけ
   app.get('/api/threads/oauth/go', async (req, res) => {
     const { isThreadsAuthorizeUrl } = await import('../../shared/mobileOAuth');

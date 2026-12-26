@@ -514,13 +514,32 @@ async function repliesForStats(userId: number): Promise<unknown[]> {
         `${i + 1}. ${(r.postContent || "").replace(/\n/g, " ").slice(0, 40)}…\n　　${(Number(r.impressions) || 0).toLocaleString()}回表示／いいね${Number(r.likes) || 0}`)
       .join("\n");
 
+    // ★フォロワーが増えた日と、その日の投稿（直近30日・shared/followerGain.ts・2026-12-27）。出せないときは何も足さない
+    let gainLines = "";
+    try {
+      const { bestFollowerGainDay, followerGainLines, jstDate } = await import("../shared/followerGain");
+      const since30 = Date.now() - 30 * 24 * 60 * 60 * 1000;
+      const activeAccts = accounts.filter((a: any) => a.isActive !== false).slice(0, 5);
+      let best: { g: any; name: string } | null = null;
+      for (const a of activeAccts as any[]) {
+        const trend = await db.getFollowerTrend(userId, 34, a.id);
+        const posts = (rows as any[])
+          .filter((r) => Number(r.threadsAccountId) === Number(a.id) && r.postedAt && new Date(r.postedAt).getTime() >= since30)
+          .map((r) => ({ date: jstDate(r.postedAt), text: String(r.postContent || ""), impressions: Number(r.impressions) || 0 }));
+        const g = bestFollowerGainDay(trend, posts);
+        if (g && (!best || g.gain > best.g.gain)) best = { g, name: String(a.threadsUsername || "") };
+      }
+      if (best) gainLines = followerGainLines(best.g, activeAccts.length > 1 ? best.name : null);
+    } catch { /* 足さない */ }
+
     return [textWithQuick(
       `直近7日の成績です。\n\n` +
       `・投稿数：${recent.length}件\n` +
       `・表示回数：${imp.toLocaleString()}回（1投稿あたり平均${avg.toLocaleString()}回）\n` +
       `・いいね：${likes}／返信：${rep}／リポスト：${rt}` +
       accLines +
-      `\n\n【反応が良かった投稿】\n${top}`,
+      `\n\n【反応が良かった投稿】\n${top}` +
+      gainLines,
       MENU_HINT,
     )];
   } catch {
