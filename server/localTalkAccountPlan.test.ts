@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { LOCAL_TALK_ANGLE_ID, LOCAL_TALK_ACCOUNT_PLAN, localTalkPlanFor, localTalkDue, localTalkNote, localTalkCapped, offTopicLocalTalk, bodyTalk, LOCAL_TALK } from "../shared/localTalk";
+import { LOCAL_TALK_ANGLE_ID, LOCAL_TALK_ACCOUNT_PLAN, localTalkPlanFor, localTalkDue, localTalkNote, localTalkCapped, offTopicLocalTalk, mentionsTownList, bodyTalk, LOCAL_TALK } from "../shared/localTalk";
 import { nudgeAwayFromOccupied } from "../shared/fixedPostHours";
 
 describe("地元の会話の入れ方を決めてあるアカウント（2026-11-28）", () => {
@@ -94,6 +94,17 @@ describe("自社の店の地元の会話は1日1本まで・町か体の話だ�
     expect(offTopicLocalTalk("車で移動するとき、ラジオを流すことが多いですか？ それともお気に入りの音楽を流す派ですか？", places)).toBe(true);
     expect(offTopicLocalTalk("寝るとき横向き派の人、朝どっちの肩が固まってます？", places)).toBe(false);
     expect(offTopicLocalTalk("玉島の名物といえば何ですか？", places)).toBe(false);
+  });
+  it("渡している町の名前・岡山の言い方を使った話は、町の話として数える（2026-12-26・1日13回落ちていた実例）", () => {
+    for (const t of ["岡山弁で「しわい」って聞くと、どんな意味だと思いますか？😊", "岡山弁で「たう」って言われたら、みなさんはすぐに分かりますか？笑"]) {
+      expect(offTopicLocalTalk(t, ["倉敷", "玉島"])).toBe(true); // 登録の地名だけでは町の話と分からない
+      expect(mentionsTownList(10, t)).toBe(true);
+    }
+    expect(mentionsTownList(12, "寄島の牡蠣って、家ではどうやって食べるのが一番好きですか？😊")).toBe(true);
+    // 関係のない話・ふつうの「みてる」・ほかのお店は今までどおり
+    expect(mentionsTownList(10, "目玉焼き、しょうゆとソースのどちらをかけることが多いですか？")).toBe(false);
+    expect(mentionsTownList(10, "夜にテレビをみてる人、何の番組が好きですか？")).toBe(false);
+    expect(mentionsTownList(99, "岡山弁で「しわい」って聞くと？")).toBe(false);
   });
   it("自社の店は、書き出しが重なっても「土地と関係のない暮らしの話・地名なし・体の話なし」へ寄せない", () => {
     const used = { recent: [], frequent: ["玉島中央町で"] };

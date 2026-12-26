@@ -28,7 +28,7 @@ describe('同じ言い回しの1文だけ言い換える', () => {
   });
   it('生成の流れ：言い換えたあとも同じ検査にかけ、重なっていれば今までどおり作り直す・店名は行ごとにも外す', () => {
     const src = readFileSync(new URL('./autoPostScheduler.ts', import.meta.url), 'utf8');
-    expect(src).toContain('if (fixed && !findRepeatedPhraseExcept(fixed, recentPosts, dupOpts) && !findBannedTic(fixed))');
+    expect(src).toContain('if (fixed && !findRepeatedPhraseExcept(fixed, recentPosts, dupOpts) && !findBannedTic(fixed) && (await repairKeepsHealthOk(naturalMain, fixed)))'); // 健康の断定も見る（2026-12-26 acc38 #9665）
     expect(src).toContain("guard: 'duplicatePhraseRepaired'");
     expect(src).toContain('const storeNameParts = String((project as any).storeName');
     expect(src.indexOf("guard: 'duplicatePhraseRepaired'")).toBeLessThan(src.indexOf("coherenceGate(naturalMain, '採点の前')"));
@@ -42,6 +42,7 @@ describe("言い換えで事実を変えない・行の途中を言い換えな�
     expect(m.isLineFragment("ゴールド・プラチナ・ダイヤ帯の方と\n")).toBe(true);
     expect(m.findDupSentence(text, "ゴールドプラチナダイヤ帯の方と")).toBeNull();
     expect(m.isLineFragment("夜21時以降にワイワイ遊びたいな😊")).toBe(false);
+    expect(m.dupRepairPrompt("腰痛に向き合ってきました。", "に向き合ってきました", text)).toContain("結果を言い切る言葉を新しく足さない");
     expect(m.isLineFragment("質問だけでもお気軽にDMください。")).toBe(false);
   });
   it("カタカナの名前・数字が消えた言い換えは使わない", async () => {

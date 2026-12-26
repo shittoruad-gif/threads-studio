@@ -28,7 +28,7 @@ import { trialRules, inLearning, isUncappedAccount } from "../shared/learningAcc
 import { isTreeDesignKey } from "../shared/treeDesign";
 import { bannedRuleFor, scrubProjectForAccount, findAccountBannedWord, accountBannedNote } from "../shared/accountBannedWords";
 import * as bizId from "../shared/businessIdentity";
-import { LOCAL_TALK_ANGLE_ID, localTalkNote, localTalkPlaces, localTalkOptedOut, localTalkOptedOutByRules, recentSeasonFoodTalk, recentLocalTalks, usedLocalTalkOpeners, localTalkPlanFor, localTalkDue, localTalkCapped, offTopicLocalTalk } from "../shared/localTalk";
+import { LOCAL_TALK_ANGLE_ID, mentionsTownList, localTalkNote, localTalkPlaces, localTalkOptedOut, localTalkOptedOutByRules, recentSeasonFoodTalk, recentLocalTalks, usedLocalTalkOpeners, localTalkPlanFor, localTalkDue, localTalkCapped, offTopicLocalTalk } from "../shared/localTalk";
 
 /**
  * 試し生成（scripts/ops/autopost-dryrun.mts・AUTOPOST_DRY_RUN=1）のときだけ、書き方の決まりを差し替えて試す。
@@ -2419,6 +2419,22 @@ export async function generateAutoPost(
       } catch (e) { console.warn(`[AutoPost] angleGuard skipped: ${(e as Error)?.message}`); }
     }
 
+    /**
+     * 1文だけの言い換えで、直す前に無かった健康の断定が入っていないか（2026-12-26 夜間整備 acc38 #9665）。
+     *   健康の断定の検査（上）を通ったあとに「同じ言い回し」の1文を言い換え、「不調を改善へと導いてきました」に変わったまま公開されていた。
+     *   言い換えは検査のあとに掛かるので、言い換えた文もここで見る。だめなら言い換えを使わない（今までどおりの扱いに戻る）。
+     */
+    const repairKeepsHealthOk = async (before: string, after: string): Promise<boolean> => {
+      try {
+        const hcg = await import('../shared/healthClaimGuard');
+        if (!hcg.isHealthBusiness(project.businessType, project.storeName || project.title)) return true;
+        const had = hcg.checkHealthClaims(before, { allowPrice: false }).hits;
+        const added = hcg.checkHealthClaims(after, { allowPrice: false }).hits.filter((h) => !had.includes(h));
+        if (added.length > 0) console.warn(`[AutoPost] 言い換えた文に${added.join('・')}が入ったため使わない userId=${userId} account=${threadsAccountId}`);
+        return added.length === 0;
+      } catch { return false; }
+    };
+
     /** 言い切りの文末だけを「です・ます」に直す（直せなければ元のまま・shared/politeEnding.ts） */
     const repairPlainEndings = async (text: string): Promise<string> => {
       try {
@@ -2427,7 +2443,7 @@ export async function generateAutoPost(
         if (plain.length === 0) return text;
         const res = await invokeLLM({ purpose: 'post_plain_ending_repair', temperature: 0.1, messages: [{ role: 'user', content: pe.plainEndingRepairPrompt(plain) }] } as any);
         const fixed = pe.applyPlainEndingRepair(text, plain, (res.choices[0]?.message?.content ?? '').toString());
-        if (!fixed) return text;
+        if (!fixed || !(await repairKeepsHealthOk(text, fixed))) return text;
         console.log(`[AutoPost] 言い切りの文末${plain.length}文 → 文末だけ直した（作り直さない） userId=${userId} account=${threadsAccountId}`);
         if (!isDryRun()) void db.recordPostReject({ userId, threadsAccountId, guard: 'plainEndingRepaired', detail: `言い切りの文末：${plain.length}文` }).catch(() => undefined);
         return fixed;
@@ -2487,7 +2503,7 @@ export async function generateAutoPost(
           if (bad) {
             const res = await invokeLLM({ purpose: 'post_dup_repair', messages: [{ role: 'user', content: dupRepairPrompt(bad, dup, naturalMain) }] });
             const fixed = applyDupRepair(naturalMain, bad, (res.choices[0]?.message?.content ?? '').toString());
-            if (fixed && !findRepeatedPhraseExcept(fixed, recentPosts, dupOpts) && !findBannedTic(fixed)) {
+            if (fixed && !findRepeatedPhraseExcept(fixed, recentPosts, dupOpts) && !findBannedTic(fixed) && (await repairKeepsHealthOk(naturalMain, fixed))) {
               console.log(`[AutoPost] 同じ言い回し「${dup}」→ その1文だけ言い換えた（作り直さない） userId=${userId} account=${threadsAccountId}`);
               if (!isDryRun()) void db.recordPostReject({ userId, threadsAccountId, guard: 'duplicatePhraseRepaired', detail: dup.slice(0, 80) }).catch(() => undefined);
               naturalMain = fixed;
@@ -3048,6 +3064,7 @@ export async function generateAutoPost(
     const strictHere = threadsAccountId ? (await import('../shared/accountStyle')).strictAccount(threadsAccountId) : false;
     // ★自社の店の地元の会話は、町とも体とも関係のない話にしない（12/4 三上様「全然関係のなさすぎる投稿ばかり」）。最後の1回でも通さない
     if (localTalkTurn && threadsAccountId && localTalkPlanFor(threadsAccountId)?.relevantOnly
+        && !mentionsTownList(threadsAccountId, fullContent)
         && offTopicLocalTalk(fullContent, localTalkPlaces(project.area, approvedLocalTerms(project)))) {
       noteReject('offTopicLocal', userId, threadsAccountId, postingTimeIndex,
         '- 町とも体とも関係のない話になっている。地元の道・場所・名物・方言を名前を出して聞くか、暮らしの場面の体のこと（寝る向き・座り方・抱っこ・家事の姿勢など）を聞く形にする。',

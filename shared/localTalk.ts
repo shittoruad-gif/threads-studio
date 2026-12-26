@@ -514,6 +514,24 @@ export function bodyTalk(text: string): boolean {
   return BODY_WORDS.test(String(text ?? ""));
 }
 
+/**
+ * 自社の店に「この中から選んで聞いて」と渡している町の名前・岡山の言い方が、本文に入っているか（2026-12-26 夜間整備）。
+ *   指示では「しわい」「たう」「寄島の牡蠣」を使わせておきながら、下の offTopicLocalTalk は登録の地名しか町の話と認めず、
+ *   「岡山弁で「しわい」って聞くと…」が1日で13回落ちて枠を使っていた（acc10・12）。
+ *   言い方は「みてる」（見てる）のような普通の言葉と重なるため、かぎかっこで挙げているときだけ数える。
+ */
+const TOWN_NAMES: Readonly<Record<number, readonly string[]>> = {
+  10: ['通町商店街', '円通寺', '良寛', '沙美', 'ハーバーアイランド', '新倉敷', 'しのうどん', '羽黒神社', '溜川', '玉島', '乙島', '柏島', '黒崎', 'たまテレ'],
+  12: ['金光', '占見', '佐方', '植木まつり', '遙照山', '里見川', '鴨方', '寄島', '三郎島', '天文台', '浅口'],
+};
+const OKAYAMA_WORDS = /[「『](しわい|おえん|でーれー|ぼっけぇ|きょうてぇ|みてる|たう|はよしねぇ)[」』]/;
+export function mentionsTownList(accountId: number | null | undefined, text: string): boolean {
+  const names = accountId != null ? TOWN_NAMES[Number(accountId)] : undefined;
+  if (!names) return false;
+  const t = String(text ?? "");
+  return OKAYAMA_WORDS.test(t) || names.some((n) => t.includes(n));
+}
+
 export function offTopicLocalTalk(text: string, places: readonly string[]): boolean {
   const t = String(text ?? "");
   if (BODY_WORDS.test(t)) return false;
