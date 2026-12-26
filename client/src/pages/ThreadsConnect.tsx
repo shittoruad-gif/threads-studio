@@ -26,7 +26,7 @@ import { toast } from 'sonner';
 import { getLoginUrl } from '@/const';
 import PageGuide from '@/components/PageGuide';
 import { useEffect, useState, useRef } from 'react';
-import { isPhoneLike, CONNECT_PAGE_URL } from '@shared/mobileOAuth';
+import { isPhoneLike, CONNECT_PAGE_URL, threadsOAuthHop } from '@shared/mobileOAuth';
 import { connectDeviceOf, type ConnectIntent } from '@shared/connectCheck';
 import { explainConnectError, type ConnectErrorView } from '@shared/connectError';
 import { WantedAccountDialog, ConnectMismatchDialog, type PendingConnectView } from '@/components/ConnectCheckDialogs';
@@ -332,7 +332,9 @@ export default function ThreadsConnect() {
     }
     wantedRef.current = opts.wanted ?? null;
     // ★スマホではThreadsアプリが許可画面を横取りして、ホームが開くだけになる。飛ぶ前に一度案内する
-    if (!fromPhoneGuide && typeof navigator !== 'undefined' && isPhoneLike(navigator.userAgent, navigator.maxTouchPoints || 0)) {
+    // ★?direct=1：案内を出さずに進む（スマホでそのまま連携できるかを確かめるための入口・2026-12-27）
+    const direct = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('direct') === '1';
+    if (!direct && !fromPhoneGuide && typeof navigator !== 'undefined' && isPhoneLike(navigator.userAgent, navigator.maxTouchPoints || 0)) {
       setPhoneGuideMode(mode);
       return;
     }
@@ -357,7 +359,8 @@ export default function ThreadsConnect() {
     } catch (e) {
       // Ignore localStorage errors
     }
-    window.location.href = url;
+    // ★自分のサイト経由で許可画面へ（スマホのアプリの横取りを避ける・shared/mobileOAuth.ts）
+    window.location.href = threadsOAuthHop(url);
   };
 
   // Click handler for "別のThreadsアカウントを連携" button.

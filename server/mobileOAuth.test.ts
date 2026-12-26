@@ -15,3 +15,16 @@ describe("isPhoneLike（スマホで連携を押したときの案内）", () =>
     expect(isPhoneLike("")).toBe(false);
   });
 });
+
+describe("連携の出発点を自分のサイト経由にする（2026-12-27）", () => {
+  it("Threadsの許可画面だけを通す", async () => {
+    const { isThreadsAuthorizeUrl, threadsOAuthHop } = await import("../shared/mobileOAuth");
+    const ok = "https://www.threads.com/oauth/authorize?client_id=1&redirect_uri=https%3A%2F%2Fthreads-studio.com%2Fx&scope=a%2Cb&response_type=code";
+    expect(isThreadsAuthorizeUrl(ok)).toBe(true);
+    expect(threadsOAuthHop(ok)).toBe(`/api/threads/oauth/go?u=${encodeURIComponent(ok)}`);
+    for (const bad of ["", "https://evil.example/oauth/authorize", "https://www.threads.com.evil.example/oauth/authorize", "http://www.threads.com/oauth/authorize", "https://www.threads.com/login", "https://user@www.threads.com/oauth/authorize", "javascript:alert(1)", "//www.threads.com/oauth/authorize"]) {
+      expect(isThreadsAuthorizeUrl(bad)).toBe(false);
+      expect(threadsOAuthHop(bad)).toBe(bad);
+    }
+  });
+});

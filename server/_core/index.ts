@@ -1663,6 +1663,16 @@ async function startServer() {
       <a class="btn" href="/post-history">投稿履歴を見る</a>`));
   });
 
+  // ★Threads連携の出発点（2026-12-27・shared/mobileOAuth.ts）。許可画面へサーバーから送る。行き先は許可画面だけ
+  app.get('/api/threads/oauth/go', async (req, res) => {
+    const { isThreadsAuthorizeUrl } = await import('../../shared/mobileOAuth');
+    const u = String(req.query.u ?? '');
+    if (!isThreadsAuthorizeUrl(u)) return res.redirect(302, '/threads-connect');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    return res.redirect(302, u);
+  });
+
   // ★写真・動画の自動投稿（2026-10-26・server/mediaItems.ts）
   //   Threads が写真を取りに来る公開URL（推測できない32桁）
   app.get(/^\/m\/([0-9a-f]{32})\.jpg$/, async (req, res) => {
