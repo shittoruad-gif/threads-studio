@@ -1017,3 +1017,14 @@ FROM threadsAccounts ta WHERE ta.isActive=1 ORDER BY ta.id\""
 - @miraclelink2026：12/20〜12/25 の公開 0件（見送り7・失敗1）。今日は承認待ち1件（12:00）。
 - 11:00 フォローの未処理 0件。返信待ち 1件（#85 斎藤様・12/24〜）。LINE 残り 3,337 通。ネタ帳：残り1件以下 19店。ピン留め確認 6アカウントとも「ピン留めなし」。
 - TokenRefresh：@yokunaru4976seitai（契約中の一覧には無い）は更新失敗のまま、期限は 12/24 で切れている。
+
+### 2026-12-27 朝の点検（日曜）
+- 本番は f1ed493＝origin/main の先頭と一致（Coolify デプロイ記録 12/27 05:44 JST 完了・ssh 経由で取得。コンテナのイメージタグも一致）。/api/health 200。AccountHealth 完了（34アカウント・restricted 0・missingAlerts 0・reachAlerts 1＝@tsurutaka_seikotsuin 表示の中央値 207→31）。ramp cap のログ 0件。
+- 昨日（12/26）の公開数で3件超：@moveact_pilates_tamashima 10・@moveact_seitai 6・@shittoru_official 5・@saito_turuma 4・@esthetic.salon_prestige 4（いずれもログの補填設定 10・10・5・4・4 の範囲内）。契約3件に届かなかったのは @tsugumi_kampo 1。
+- 枠の補充：@tsugumi_kampo 不足2 → 2本（#9773・#9774）補充し今日3件（承認カード・メールとLINE送信済み。同じ言い回しが残るため保証パス）。@black_eyes_1896 不足2（契約3件に1件不足）→ 2回とも0本で今日は2件（お稽古・お茶会の着物の話が最近の投稿と重なる。自然さの採点は4〜5/5）。自社2つ（各9件）と @tsurutaka_seikotsuin（契約1日1件・今日1件）は契約の本数が入っているため対象外。
+- @black_eyes_1896 は直近7日の見送り5回。お手本（styleSamples）は605字で登録済み。入れ直しの元は連携前の投稿に限られるため、今回は入れ直していない。
+- 不自然な投稿（スクリプト）：0件。目視（いずれも 8:10 時点で未公開・取り消しなし）：#9711 @esthetic.salon_prestige（承認待ち）「一度の施術でも見た目でわかるくらいサイズダウンした」、#9707 @take_kouzaki201462（承認待ち）「お風呂上がりの軽いストレッチは腰痛に効果的です」、#9771 @moveact_pilates_tamashima（確認なしで 12:33 公開予定・試験の切り口ではない）「鎖骨の下を指先で優しくほぐすと軽くなります」。
+- 試験の切り口：今日の公開前 #9763・#9720・#9758 と昨日公開 #9654・#9689・#9696・#9699・#9700 を読み取り消しなし。#9758（しっとる・承認待ち）「何度も挫折した」は事実か未確認。玉島「マシン」表現 0件。
+- 累計不足（判断待ち）：@miraclelink2026 45／@autoshop_zero 42／@black_eyes_1896 33／@tsurutaka_seikotsuin 72／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。
+- @miraclelink2026：最後の公開記録は 11/11。12/22〜12/26 は6件すべて見送り（canceled）。今日は承認待ち1件（12:00）。
+- 11:00 フォローの未処理 0件。返信待ち 1件（#85 斎藤様・12/24〜）。LINE 残り 3,284 通。ネタ帳：残り1件以下 18店。ピン留め確認 6アカウントとも「ピン留めなし」。
