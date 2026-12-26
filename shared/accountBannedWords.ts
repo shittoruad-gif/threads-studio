@@ -43,6 +43,15 @@ const MOVEACT_STOCK_WORDS = ['カラダが動くと、ココロも弾みます',
 const MOVEACT_STOCK_REASON = '中身と関係のない決めゼリフと、根拠のない「よく・多く」の決まり文句は読まれていない';
 const MOVEACT_STOCK_PARAPHRASE = '「この辺りでも同じ悩みの方が多い」のような言い換え';
 
+/**
+ * ★Moveact 金光（account 12）：あはき・柔整の広告ガイドラインに当たる言葉を書かない（2026-12-13 三上様「何があっても最優先」）。
+ *   金光店は鍼灸院として届け出ているため、整体の発信に 資格・施術所の種類・症状の名前・効き目・料金 を書けない。
+ *   12/11〜12/25 の公開47本のうち「国家資格」10本・「骨盤矯正」2本・「症状に合わせた」1本が出ていた（登録の強みに入っている言葉）。
+ *   お店の情報からは語だけを外す（強みが「、」区切りの1行で入っていることがあり、文ごと外すと情報が全部消えるため）。
+ */
+const KONKO_GUIDELINE = /プロの国家資格(?:保持)?者?|国家資格(?:を持つ|保持)?(?:者|スタッフ)?|有資格者?|資格保持者?|資格者|鍼灸院|鍼灸師|鍼灸|柔道整復師?|(?:骨盤|姿勢|骨格|産後)?矯正|症状|治療|治[るりすしせ]|完治|改善|解消|根本|(?<!逆)効果|効き目|腰痛|肩こり|肩凝り|頭痛|ぎっくり腰|ヘルニア|坐骨神経痛?|四十肩|五十肩|神経痛|[0-9０-９][0-9０-９,，]*円|料金|価格|値段|無料|割引/;
+const KONKO_GUIDELINE_WORDS = ['国家資格・有資格者・資格者', '鍼灸・鍼灸院・柔道整復', '矯正・骨盤矯正', '症状・治療・治る・改善・解消・根本・効果', '腰痛・肩こり・頭痛などの症状の名前', '料金・◯円・無料・割引'] as const;
+
 export const ACCOUNT_BANNED_WORDS: Readonly<Record<number, AccountBannedRule>> = {
   10: {
     pattern: new RegExp(`マシン|ﾏｼﾝ|machine|リフォーマー|reformer|キャデラック|cadillac|${MOVEACT_STOCK.source}`, 'i'),
@@ -52,11 +61,11 @@ export const ACCOUNT_BANNED_WORDS: Readonly<Record<number, AccountBannedRule>> =
     paraphrase: `言い換え（機械・器具で支える 等）や、${MOVEACT_STOCK_PARAPHRASE}も書かない`,
   },
   12: {
-    pattern: MOVEACT_STOCK,
+    pattern: new RegExp(`${KONKO_GUIDELINE.source}|${MOVEACT_STOCK.source}`),
     dropSentence: MOVEACT_STOCK,
-    words: [...MOVEACT_STOCK_WORDS],
-    reason: `${MOVEACT_STOCK_REASON}（運営の方針）`,
-    paraphrase: `${MOVEACT_STOCK_PARAPHRASE}も書かない`,
+    words: [...KONKO_GUIDELINE_WORDS, ...MOVEACT_STOCK_WORDS],
+    reason: `広告のガイドライン（資格・症状の名前・効き目・料金は書けない）／${MOVEACT_STOCK_REASON}（運営の方針）`,
+    paraphrase: `資格・効き目・症状の名前の言い換え（プロの有資格スタッフ・良くなる・楽になる・つらい腰 等）や、${MOVEACT_STOCK_PARAPHRASE}も書かない。体の話は「姿勢・動かし方・整える」で書く`,
   },
 };
 

@@ -38,9 +38,9 @@ describe("金光の書き方の決まり（2026-11-24）", () => {
   });
 
   it("決めゼリフは文ごと外す（「カラダが動けば、む」を残さない・2026-12-24）", () => {
-    const p = scrubProjectForAccount(12, { id: 1, usp: "カラダが動けば、ココロも弾む", strength: "完全予約制\nカラダが動けば、ココロも弾む\n国家資格", belief: "丁寧に見ます。カラダが動けば、ココロも弾む。予約制です。" } as any);
+    const p = scrubProjectForAccount(12, { id: 1, usp: "カラダが動けば、ココロも弾む", strength: "完全予約制\nカラダが動けば、ココロも弾む\n駐車場あり", belief: "丁寧に見ます。カラダが動けば、ココロも弾む。予約制です。" } as any);
     expect(p.usp).toBe("");
-    expect(p.strength).toBe("完全予約制\n国家資格");
+    expect(p.strength).toBe("完全予約制\n駐車場あり");
     expect(p.belief).toBe("丁寧に見ます。予約制です。");
     // 語だけ外す決まり（マシン）は今までどおり
     expect(scrubProjectForAccount(10, { id: 1, usp: "マシンピラティス完備\nカラダが動けば、ココロも弾む" } as any).usp).toBe("ピラティス完備");
@@ -93,5 +93,23 @@ describe("自社アカウントは過去のNGを呼び戻さない（2026-11-26�
     expect(strictAccount(36)).toBe(false);
     expect(strictAccount(43)).toBe(false);
     expect([...STRICT_BLOCKED_HIT_PATTERNS].sort((a, b) => a - b)).toEqual([21, 59, 105]);
+  });
+});
+
+describe("金光（account 12）：広告のガイドラインに当たる言葉（2026-12-26）", () => {
+  it("資格・矯正・症状・効き目・料金を止める", async () => {
+    const { findAccountBannedWord } = await import("../shared/accountBannedWords");
+    for (const t of ["国家資格者が整体を行っています。", "骨盤矯正で正しい位置に戻していく", "一人ひとりの症状に合わせた整体", "腰痛がつらい朝", "初回は3,000円です", "肩の重さが改善します", "鍼灸院です"]) expect(findAccountBannedWord(12, t)).not.toBeNull();
+  });
+  it("ふつうの整体の文は止めない（逆効果・姿勢・整える）。玉島には掛けない", async () => {
+    const { findAccountBannedWord } = await import("../shared/accountBannedWords");
+    for (const t of ["肩が重いときに力いっぱい揉むのは逆効果です。", "座るときは骨盤を立てると姿勢が整います。", "Moveact金光店では、整体で体の使い方をお伝えしています。"]) expect(findAccountBannedWord(12, t)).toBeNull();
+    expect(findAccountBannedWord(10, "国家資格者が教えます")).toBeNull();
+  });
+  it("お店の情報からは語だけを外し、ほかの強みは残す", async () => {
+    const { scrubProjectForAccount } = await import("../shared/accountBannedWords");
+    const out: any = scrubProjectForAccount(12, { id: "x", strengths: "国家資格者が担当、骨盤矯正、完全個室、駐車場あり" } as any);
+    expect(out.strengths).not.toMatch(/国家資格|矯正/);
+    expect(out.strengths).toContain("完全個室");
   });
 });
