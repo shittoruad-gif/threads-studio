@@ -4503,6 +4503,18 @@ export async function getProjectMaterialText(projectId: string): Promise<string>
   }
 }
 
+/** 直近 days 日に実際に公開された投稿の本文（承認待ち・予約は含めない）。読むだけ */
+export async function getPublishedContentsSince(accountId: number, days: number): Promise<string[]> {
+  const database = await getDb();
+  if (!database) return [];
+  const rows: any = await database.execute(sql`
+    SELECT postContent FROM scheduledPosts
+    WHERE threadsAccountId = ${accountId} AND status = 'posted' AND postContent IS NOT NULL AND postContent <> ''
+      AND scheduledAt >= DATE_SUB(NOW(), INTERVAL ${days} DAY)
+    ORDER BY scheduledAt DESC LIMIT 500`);
+  return (((rows as any)[0] ?? []) as any[]).map((r) => String(r.postContent || "")).filter(Boolean);
+}
+
 export async function getPostContentsSince(accountId: number, days: number): Promise<string[]> {
   const database = await getDb();
   if (!database) return [];

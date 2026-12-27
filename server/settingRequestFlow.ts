@@ -864,11 +864,23 @@ function acctLabel(a: Acct): string {
   return `@${String(a.threadsUsername || a.id).slice(0, 12)}`;
 }
 
-/** 自由文「1日1回に変更して下さい」→ 確認のボタン。自動投稿が使えないプラン・アカウントなしは null（今までの受け口へ） */
+/** 自由文「1日1回に変更して下さい」→ 確認のボタン。
+ *  ★自動投稿が使えないプラン・アカウントなしの方も、決まった案内を返す（2026-12-27 夜間整備）。
+ *   以前は null で自動の答え（AI）に回り、確認のボタンが出ないのに「確認のボタンでお知らせください」、
+ *   送ったばかりの文を「『1日1回に変更してください』とお送りください」と返すことがあった。 */
 export async function offerFrequency(p: { userId: number; lineUserId: string; question: string; perDay: PerDay }): Promise<unknown[] | null> {
   const accts = await activeAccounts(p.userId);
   const max = await maxPerDayOf(p.userId);
-  if (accts.length === 0 || max <= 0) return null;
+  if (accts.length === 0 || max <= 0) {
+    const noPlan = max <= 0;
+    const text = noPlan
+      ? "ご利用中のプランでは、自動投稿はご利用いただけません。回数は変えていません。\n毎日の自動投稿をご利用になるには、プランのご変更が必要です。"
+      : "まだThreadsのアカウントとつながっていないため、自動投稿は始まっていません。回数は変えていません。\n先にアカウント連携をお願いします。連携のあと、「設定」から1日の回数を変えられます。";
+    const qid = await record({ userId: p.userId, lineUserId: p.lineUserId, question: p.question, text, kind: "frequency" });
+    await closeRow(qid, SETTING_HANDLED_BY.frequencyInfo, "frequency");
+    await notify({ kind: "frequency", outcome: "info", qid, userId: p.userId, question: p.question, details: [noPlan ? "自動投稿が使えないプランのため、プランをご案内しました。回数は変えていません" : "連携中のアカウントが無いため、連携をご案内しました。回数は変えていません"], reply: text });
+    return [textWithQuick(text, [noPlan ? { label: "プランを見る", data: "s=plan" } : { label: "アカウント連携", data: "m=connect" }, ...MENU_HINT])];
+  }
   if (p.perDay > max) {
     const text = `ご利用中のプランでは、自動投稿は1日${max}回までです。回数は変えていません。\n1日${p.perDay}回にするには、プランのご変更が必要です。`;
     const qid = await record({ userId: p.userId, lineUserId: p.lineUserId, question: p.question, text, kind: "frequency" });

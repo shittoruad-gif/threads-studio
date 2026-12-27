@@ -1311,6 +1311,7 @@ export async function generateAutoPost(
             (project as any).customerWords, ...(cr.realEpisodes ?? []), ...(cr.realProofs ?? []), ...(cr.faq ?? []),
             ...(cr.menu ?? []), ...(cr.benefitsDaily ?? [])],
           recentPosts,
+          publishedPosts: await db.getPublishedContentsSince(threadsAccountId, 30).catch(() => [] as string[]),
           protect: [(project as any).storeName, project.area, (project as any).localTerms, project.businessType, project.target, (project as any).title],
         });
         if (claimWords.length > 0) console.log(`[AutoPost] 「言っていることが違う」と見送られた話題を外す account=${threadsAccountId} ${claimWords.join('・')}`);

@@ -614,11 +614,16 @@ export const QUESTION_ENDING_NOTE =
  *    - 店名・地名・業種など毎回出てよい言葉は取らない
  *    - 直近に公開した投稿に出ている言葉は取らない（ご本人が通した話題＝見送りの理由ではない。
  *      「海外へのお出かけ、お着物の寸法…」の見送りで、毎日出ている「寸法」まで外さない）
+ *    - ★2026-12-27 夜間整備 acc25：上の「直近」は10本しか見ておらず、1回の見送りに出ただけの「伝統」「場面」「特別」が
+ *      30日間外れ、強み3行のうち2行と信条が材料から消えていた（当日補充が2回とも0本）。どれも同じ30日にご本人が3〜6本公開している。
+ *      30日の公開の本数が見送りの本数より多い言葉は、見送りの理由ではないので取らない（海外は公開0本＝今までどおり外す）
  */
 export function claimDeclinedWords(params: {
   claimDeclined: readonly string[];
   materials: readonly (string | null | undefined)[];
   recentPosts?: readonly string[];
+  /** 見送りを見る期間と同じ30日に公開した投稿の本文 */
+  publishedPosts?: readonly string[];
   protect?: readonly (string | null | undefined)[];
   max?: number;
 }): string[] {
@@ -628,6 +633,9 @@ export function claimDeclinedWords(params: {
   const pw = protectWordsOf(params.protect ?? []);
   // 直近の投稿には見送った下書きも入っている（getRecentPostContents）。見送られた本文そのものは「通した話題」に数えない
   const recent = (params.recentPosts ?? []).map(norm).filter((r) => r && !posts.includes(r));
+  const published = (params.publishedPosts ?? []).map(norm).filter(Boolean);
+  const ownerPublishes = (c: string) =>
+    published.filter((r) => r.includes(c)).length > posts.filter((p) => p.includes(c)).length;
   const ok = (c: string, i: number) =>
     c.length >= 2 && !COMMON.has(c) && !/^ー/.test(c) &&
     !pw.some((p) => p.includes(c) || c.includes(p)) &&
@@ -644,5 +652,6 @@ export function claimDeclinedWords(params: {
       if (pick) out.add(pick);
     }
   });
-  return Array.from(out).slice(0, params.max ?? 6);
+  // 数の上限で切ってから外す：先に外すと、空いた分に「訪問着」「留袖」のようなお店の主役の言葉が新しく入る（12/27 の試し生成で確認）
+  return Array.from(out).slice(0, params.max ?? 6).filter((c) => !ownerPublishes(c));
 }

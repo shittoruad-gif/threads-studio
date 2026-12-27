@@ -623,6 +623,27 @@ describe("5. 1日の回数：確認 → 押したら変える", () => {
     expect(autoSettings).toHaveLength(0);
   });
 
+  it("自動投稿が使えないプラン：AIに回さず、プランの案内を返す（出ない確認ボタンを案内しない）", async () => {
+    plan = "free";
+    const res = await handler.handleFreeText(LINE_USER, "1日1回に変更してください");
+    expect(askedAi).not.toHaveBeenCalled();
+    expect(textOf(res)).toContain("自動投稿はご利用いただけません。回数は変えていません。");
+    expect(textOf(res)).not.toContain("確認のボタン");
+    expect(dataList(res)).toContain("s=plan");
+    expect(autoSettings).toHaveLength(0);
+    expect(questions[100]).toMatchObject({ needsHuman: 0 });
+    expect(questions[100].handledBy).toBe(SETTING_HANDLED_BY.frequencyInfo);
+  });
+
+  it("連携中のアカウントが無い：AIに回さず、連携の案内を返す", async () => {
+    accounts = [];
+    const res = await handler.handleFreeText(LINE_USER, "1日1回に変更してください");
+    expect(askedAi).not.toHaveBeenCalled();
+    expect(textOf(res)).toContain("アカウントとつながっていない");
+    expect(dataList(res)).toContain("m=connect");
+    expect(autoSettings).toHaveLength(0);
+  });
+
   it("プランの上限より多い回数は変えずに、上限をお伝えする（ライト＝1日1回）", async () => {
     plan = "light";
     user.autoPostFrequency = "daily";

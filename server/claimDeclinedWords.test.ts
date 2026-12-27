@@ -43,3 +43,24 @@ describe("「言っていることが違う」で見送られた話題の言葉"
     expect(claimDeclinedWords({ claimDeclined: [], materials, protect })).toEqual([]);
   });
 });
+
+// 2026-12-27：1回の見送りに出ただけの「伝統」「場面」が30日外れ、強みの行が材料から消えていた（acc25）
+describe("同じ30日にご本人が何本も公開している言葉は、見送られた話題に数えない", () => {
+  const mats = ["伝統や文化を大切にしている\n着る場面に合わせて誂えている", "海外訪問へ行かれる際"];
+  const declined = ["留袖や訪問着選び。伝統を大切に仕立てております", "お召しになる場面に合わせて誂えております", "海外訪問のお着物"];
+  it("公開が見送りより多い言葉は外さず、公開の無い話題は今までどおり外す", () => {
+    const publishedPosts = ["伝統を大切に", "伝統や文化を大切にする思い", "場面に合う一枚", "この場面にはこの一枚"];
+    expect(claimDeclinedWords({ claimDeclined: declined, materials: mats, protect, publishedPosts })).toEqual(["海外"]);
+  });
+  it("公開が見送りと同じ本数なら、見送りを優先して外す", () => {
+    expect(claimDeclinedWords({ claimDeclined: declined, materials: mats, protect, publishedPosts: ["伝統を大切に", "場面に合う一枚"] }))
+      .toEqual(expect.arrayContaining(["伝統", "場面", "海外"]));
+  });
+  it("外す言葉が減った分に、上限の外にあった言葉を新しく入れない", () => {
+    const base = { claimDeclined: declined, materials: mats, protect, max: 2 };
+    const before = claimDeclinedWords(base);
+    const after = claimDeclinedWords({ ...base, publishedPosts: ["伝統を大切に", "伝統や文化を大切にする思い"] });
+    expect(before).toContain("伝統");
+    expect(after).toEqual(before.filter((w) => w !== "伝統"));
+  });
+});

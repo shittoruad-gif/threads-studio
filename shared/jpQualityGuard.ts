@@ -531,7 +531,9 @@ export function collapseDoubledParticle(text: string): string {
   return text
     .replace(/をを/g, 'を')
     .replace(/([^\sが])がが(?![がーっ])/g, '$1が')
-    .replace(/([^\sもの])のの(?![しの])/g, '$1の');
+    .replace(/([^\sもの])のの(?![しの])/g, '$1の')
+    // ★2026-12-27：公開された #9762（acc12）「動きにくさを感じときは」。「る」の書き落とし。
+    .replace(/を感じとき(?=[はにも、])/g, 'を感じるとき');
 }
 
 /**
