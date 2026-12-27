@@ -1028,3 +1028,16 @@ FROM threadsAccounts ta WHERE ta.isActive=1 ORDER BY ta.id\""
 - 累計不足（判断待ち）：@miraclelink2026 45／@autoshop_zero 42／@black_eyes_1896 33／@tsurutaka_seikotsuin 72／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。
 - @miraclelink2026：最後の公開記録は 11/11。12/22〜12/26 は6件すべて見送り（canceled）。今日は承認待ち1件（12:00）。
 - 11:00 フォローの未処理 0件。返信待ち 1件（#85 斎藤様・12/24〜）。LINE 残り 3,284 通。ネタ帳：残り1件以下 18店。ピン留め確認 6アカウントとも「ピン留めなし」。
+
+### 2026-12-28 朝の点検（月曜）
+- 本番は b65547b＝origin/main の先頭と一致（Coolify デプロイ記録 12/28 00:09 JST 完了・ssh 経由で取得。コンテナのイメージタグも一致）。/api/health 200。6時の生成：17人・64枠・失敗7（6:00→6:28）。AccountHealth 完了（34アカウント・restricted 0・missingAlerts 0・reachAlerts 0）。ramp cap のログ 0件。
+- 昨日（12/27）の公開数で3件超：@moveact_pilates_tamashima 9・@moveact_seitai 9・@shittoru_official 5・@sinseikotu 4・@esthetic.salon_prestige 4・@saito_turuma 4。契約3件に届かなかったのは @black_eyes_1896 0（枠2件とも見送り）。
+- 枠の補充：@black_eyes_1896 不足2（契約3件に1件不足）・@tsugumi_kampo 不足1 → どちらも2回とも0本で今日は各2件。理由は最近の投稿と同じ話・ほぼ同じ文・同じ言い回し・意味の通りにくい文。自社2つ（6件・4件）は契約の本数が入っているため対象外。
+- @black_eyes_1896 は 12/27 が0件・12/28 が2件で、契約未満が2日続いた＝お詫びの候補（送信は三上様の承諾後）。お手本の入れ直しは12/27と同じ理由で行っていない。
+- healthClaimGuard（14時間）：user 5002 4回・user 44668 1回・user 556 1回。
+- 不自然な投稿（スクリプト）：1件 #9773 @tsugumi_kampo「国際中医師のカエ先生が」（12/27 公開済み）。12/27 に目視で挙げた #9707（腰痛に効果的）・#9711（一度の施術でもサイズダウン）・#9771 は公開済みになった。
+- 目視（8:10 時点で未公開・取り消しなし）：#9783 @takimoto_sora（21:12・確認なし）「回数券をたくさん販売する施術院も多い」＝他院との比較、#9785 @hatsukaichitenjinseitai（承認待ち）「広島は一枚岩ではない…独立国家みたい」。
+- 試験の切り口：今日の公開前 #9828・#9794 と昨日公開 #9763・#9758・#9720 を読み取り消しなし。#9758「何度も挫折した」は事実か未確認のまま公開。
+- 累計不足（判断待ち）：@miraclelink2026 46／@autoshop_zero 42／@black_eyes_1896 36／@tsurutaka_seikotsuin 72／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。
+- 11:00 フォローの未処理 0件。返信待ち 1件（#85 斎藤様・12/24〜）。LINE 残り 3,177 通。ネタ帳：残り1件以下 17店。ピン留め確認 6アカウントとも「ピン留めなし」。
+- 月曜の計測：導入前後の閲覧数は ~/Downloads/threads_before_after_20261228.csv。判断基準台帳はすべて基準内。
