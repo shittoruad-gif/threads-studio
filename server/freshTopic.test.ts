@@ -529,3 +529,19 @@ describe("見送られた主役の言葉を含む材料の行を今日は渡さ�
     expect(dropStickyLines(null, ["原因"])).toBeUndefined();
   });
 });
+
+// ★2026-12-28 夜間整備 acc42：「よくある質問」を問いと答えの行に分けて登録した方で、主題「A. もちろん大歓迎です！😊」が選ばれ、
+//   「主題を書いていない」で4回作り直していた（架空のサロンで再現）
+describe("よくある質問の答えの行は、今日の主題にしない", () => {
+  const topics = (materials: string[]) => new Set([0, 1, 2, 3].map((i) => planFreshTopic({
+    recentPosts: RECENT, protect: [PROJECT.storeName, PROJECT.area, PROJECT.businessType], materials, index: i,
+  }).topic));
+
+  it("答えの行は選ばず、問いの行は頭の「Q1.」を外して選ぶ", () => {
+    const t = topics(["Q1. 見学だけの参加はできますか？", "A. もちろん大歓迎です！😊", "Ａ２：平日の見学会を開催しています"]);
+    expect(t).toEqual(new Set(["見学だけの参加はできますか？"]));
+  });
+  it("頭が英字のふつうの材料は今までどおり選ぶ", () => {
+    expect(topics(["AI姿勢分析の導入"])).toEqual(new Set(["AI姿勢分析の導入"]));
+  });
+});

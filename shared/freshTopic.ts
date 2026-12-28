@@ -223,7 +223,12 @@ export function planFreshTopic(params: {
       const parts = splitListLine(l);
       return parts.map((x) => ({ line: x, fromList: parts.length > 1 }));
     })) {
-      const s = line.replace(/^\s*[-–—*●○◯□■・･]\s*/, "").trim();
+      // ★「よくある質問」を問いと答えの行に分けて登録した方は、答えの行だけでは何の話か分からないので主題にしない。
+      //   問いの行は頭の「Q1.」を外して候補にする（2026-12-28 夜間整備 acc42：主題「A. もちろん大歓迎です！😊」が選ばれ、
+      //   「主題を書いていない」で4回作り直していた）
+      const noBullet = line.replace(/^\s*[-–—*●○◯□■・･]\s*/, "").trim();
+      if (/^[AＡ][0-9０-９]*\s*[.．:：]/.test(noBullet)) continue;
+      const s = noBullet.replace(/^[QＱ][0-9０-９]*\s*[.．:：]\s*/, "").trim();
       if (s.length < 4) continue;
       // 文の途中で改行されただけの行（「お茶をされている方に、」）は主題にできない
       if (looksLikeFragment(s.replace(/[。．.]$/, ""))) continue;

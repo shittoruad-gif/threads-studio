@@ -189,6 +189,27 @@ export function removeFabricatedSentences(draft: string, items: FabricationItem[
   return out;
 }
 
+/**
+ * 数字や言葉だけを取り除いたあとに残った、主語も中身も無い1文（「試せます。」）を外す。
+ *
+ * ★2026-12-28 夜間整備 acc24 #9791：「10秒で試せます。」から登録に無い「10秒で」だけが取り除かれ、
+ *   「試せます。」が1行だけ残って公開された（直近45日でこの形は1本）。
+ *   元の下書きにもあった短い文（「お待ちしています。」など）は触らない。新しくできた、かな・漢字8字以内の述語だけの文を見る。
+ */
+export function dropNewStubSentences(before: string, after: string): string {
+  const bare = (s: string) => squash(s).replace(/[^ぁ-んァ-ヶー一-龠々a-zA-Z0-9]/g, '');
+  const split = (s: string) => String(s ?? '').split(/(?<=[。！？!?\n])/);
+  const had = new Set(split(before).map(bare));
+  return split(after)
+    .map((s) => {
+      const b = bare(s);
+      const stub = b.length > 0 && Array.from(b).length <= 8 && !had.has(b)
+        && /^(すぐに?|簡単に|誰でも|いつでも)?(試せ|でき|行え|使え|続けられ|始められ|変わり|整い|なり|あり|い|試し|行い|し)(ます|ました|ています)$/.test(b);
+      return stub ? (/\n$/.test(s) ? '\n' : '') : s;
+    })
+    .join('').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 export function fabricationSummary(items: FabricationItem[]): string {
   return items.map((x) => `${x.kind}:「${x.quote}」`).join(' / ');
 }

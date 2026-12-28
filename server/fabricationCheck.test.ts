@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildFabricationPrompt, parseFabricationResult, removeFabricatedSentences, fabricationRetryHint, ruleBasedFabrications } from '../shared/fabricationCheck';
+import { buildFabricationPrompt, parseFabricationResult, removeFabricatedSentences, fabricationRetryHint, ruleBasedFabrications, dropNewStubSentences } from '../shared/fabricationCheck';
 
 const draft = '腰の痛みで来られる方は多いです。\n今日は、50代の方が笑顔で報告してくれて嬉しかったです。\n\n無理をせず、早めにご相談ください。土浦・神立周辺で、学生さんのケガも診ています。';
 
@@ -142,5 +142,23 @@ describe('登録に無いもてなしの言い切り（2026-12-25 acc38 #9606）
   it('問いかけ・飲食店の案内は止めない', () => {
     expect(ruleBasedFabrications('もう暖房つけてますか？温かいお茶が恋しいですね。', '')).toEqual([]);
     expect(ruleBasedFabrications('お茶やノンカクテルも用意しています。', '')).toEqual([]);
+  });
+});
+
+// ★2026-12-28 夜間整備 acc24 #9791：「10秒で試せます。」から「10秒で」だけが外れ、「試せます。」が1行だけ残って公開された
+describe('数字だけを取り除いたあとに残った、中身の無い1文を外す', () => {
+  const before = '背すじを無理に伸ばすより、肩甲骨を軽く寄せるのがコツです。\n\n10秒で試せます。\n\nサンプル整体院でも、姿勢を整えるときの基本にしています。';
+  it('新しくできた「試せます。」を行ごと外す', () => {
+    expect(dropNewStubSentences(before, before.replace('10秒で', '')))
+      .toBe('背すじを無理に伸ばすより、肩甲骨を軽く寄せるのがコツです。\n\nサンプル整体院でも、姿勢を整えるときの基本にしています。');
+  });
+  it('同じ行の後ろに残った場合も、前の文と改行は残す', () => {
+    expect(dropNewStubSentences('肩を回します。30秒でできます。\n続けましょう。', '肩を回します。できます。\n続けましょう。')).toBe('肩を回します。\n続けましょう。');
+    expect(dropNewStubSentences('肩を回します。30秒でできます。\n続けましょう。', '肩を回します。できます。続けましょう。')).toBe('肩を回します。続けましょう。');
+  });
+  it('元からある短い文・中身のある短い文・問いかけは残す', () => {
+    const own = '予約は当日でも大丈夫です。\nできます。';
+    expect(dropNewStubSentences(own, own)).toBe(own);
+    for (const t of ['お待ちしています。', '駐車場あります。', '予約できます。', 'できますか？']) expect(dropNewStubSentences('元の文。', t)).toBe(t);
   });
 });

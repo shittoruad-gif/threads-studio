@@ -2802,7 +2802,7 @@ export async function generateAutoPost(
     //   確認そのものが失敗したときは、既存の機械ガード（factGuard・数字ガード）だけで進める。
     {
       const { checkFabrication, factsText } = await import('./fabricationCheck');
-      const { fabricationRetryHint, removeFabricatedSentences, fabricationSummary } = await import('../shared/fabricationCheck');
+      const { fabricationRetryHint, removeFabricatedSentences, fabricationSummary, dropNewStubSentences } = await import('../shared/fabricationCheck');
       const facts = factsText([
         ['本人が書いた文体のお手本', String((project as any).styleSamples || '').slice(0, 2500)],
         ['キャッチコピー', (project as any).catchphrase], ['案内先（リンク）', (project as any).links],
@@ -2836,7 +2836,8 @@ export async function generateAutoPost(
                 `- 新しい事実・出来事・数字・気持ちを足さない。言い回しは変えすぎない。改行の入れ方はそのまま。\n- 本文だけを出力する。\n\n` +
                 `【取り除く部分】\n${found.map((x) => `・${x.quote}`).join('\n')}\n\n【投稿】\n${naturalMain}` }],
             });
-            const t = String(res.choices[0]?.message?.content ?? '').trim();
+            // 数字だけを取り除いて「試せます。」が1行残ることがあるので、新しくできた中身の無い文は外す（2026-12-28 acc24 #9791）
+            const t = dropNewStubSentences(naturalMain, String(res.choices[0]?.message?.content ?? '').trim());
             const len = (s: string) => Array.from(s.replace(/\s+/g, '')).length;
             if (!t || found.some((x) => t.replace(/\s+/g, '').includes(x.quote.replace(/\s+/g, ''))) || len(t) < 40 || len(t) > len(naturalMain) * 1.1) return null;
             return t;
