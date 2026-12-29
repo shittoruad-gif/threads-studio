@@ -1,4 +1,5 @@
 import { useAuth } from '@/_core/hooks/useAuth';
+import { CheckoutEmailConfirmDialog } from '@/components/CheckoutEmailConfirmDialog';
 import { useLang } from '@/i18n';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -77,6 +78,7 @@ import { WizardNotificationBanner } from '@/components/WizardNotificationBanner'
 export default function Dashboard() {
   const { t } = useLang();
   const { user, isAuthenticated, loading, logout } = useAuth();
+  const [reRegisterConfirmOpen, setReRegisterConfirmOpen] = useState(false);
   // ヘッダーの切替UIで選択中の連携アカウント（投稿・統計をこのアカウントに絞る）
   const { selectedAccountId, selectedAccount } = useThreadsAccount();
   const [location, setLocation] = useLocation();
@@ -396,13 +398,35 @@ export default function Dashboard() {
                   {t("（有効期限切れ・残高不足・利用停止などが原因として考えられます）")}
                 </p>
               </div>
-              <a
-                href={subscription.reRegisterUrl || '/pricing'}
-                {...(subscription.reRegisterUrl ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                className="shrink-0 inline-flex items-center justify-center rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold px-5 py-2.5 text-sm transition-colors"
-              >
-                {t("カード情報を再登録する")}
-              </a>
+              {subscription.reRegisterUrl ? (
+                // 決済画面へ進む前に、登録メールアドレスの確認の画面を1枚はさむ（違うメールだとお支払いが結びつかない）
+                <button
+                  type="button"
+                  onClick={() => setReRegisterConfirmOpen(true)}
+                  className="shrink-0 inline-flex items-center justify-center rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold px-5 py-2.5 text-sm transition-colors"
+                >
+                  {t("カード情報を再登録する")}
+                </button>
+              ) : (
+                <a
+                  href="/pricing"
+                  className="shrink-0 inline-flex items-center justify-center rounded-lg bg-red-600 hover:bg-red-700 text-white font-bold px-5 py-2.5 text-sm transition-colors"
+                >
+                  {t("カード情報を再登録する")}
+                </a>
+              )}
+              <CheckoutEmailConfirmDialog
+                open={reRegisterConfirmOpen}
+                onOpenChange={setReRegisterConfirmOpen}
+                email={user?.email}
+                emailPrefilled={!!subscription.reRegisterEmailPrefilled}
+                onProceed={() => {
+                  // 同じタブで移動する（window.open はスマホ・LINE内ブラウザで遮断される）
+                  const url = subscription.reRegisterUrl;
+                  setReRegisterConfirmOpen(false);
+                  if (url) window.location.href = url;
+                }}
+              />
             </div>
           </div>
         )}

@@ -16,6 +16,14 @@ vi.mock('./_core/notification', () => ({
   notifyOwner: vi.fn().mockResolvedValue(true),
 }));
 
+// 決済リンクの転送先は調べに行かない（テストから外へ通信しない）。決済画面のURLに登録メールを足した形を返す
+vi.mock('./checkoutUrl', () => ({
+  buildCheckoutUrlSafe: vi.fn(async (link: string | null | undefined, email: string | null | undefined) =>
+    link
+      ? { url: `https://checkout.gopay.jp/info/dummy?emailAddress=${encodeURIComponent(email ?? '')}`, emailPrefilled: true }
+      : { url: null, emailPrefilled: false }),
+}));
+
 vi.mock('./univapay', () => ({
   cancelSubscription: vi.fn().mockResolvedValue(undefined),
 }));
@@ -55,8 +63,8 @@ describe('決済失敗フォローアップ（dunning）', () => {
     expect(notification.sendPaymentFailedEmail).toHaveBeenCalledTimes(1);
     const args = vi.mocked(notification.sendPaymentFailedEmail).mock.calls[0];
     expect(args[0]).toBe('sensei@example.com');
-    // カード再登録リンク（ライトの Univapay リンク）が渡されている
-    expect(args[5]).toMatch(/^https:\/\/univa\.cc\//);
+    // カード再登録リンクは、登録メールアドレスを最初から入れた決済画面のURL
+    expect(args[5]).toBe('https://checkout.gopay.jp/info/dummy?emailAddress=sensei%40example.com');
     expect(db.updateSubscription).toHaveBeenCalledWith(10, { lastDunningReminderAt: NOW });
     expect(notification.sendSubscriptionStoppedEmail).not.toHaveBeenCalled();
   });

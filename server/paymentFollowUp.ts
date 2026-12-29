@@ -55,7 +55,9 @@ export async function runPaymentFollowUp(now: Date = new Date()): Promise<void> 
 
       const plan = getPlan(sub.planId);
       const planName = plan?.name ?? "プラン";
-      const reRegisterUrl = plan?.univapayLinkUrl ?? null;
+      // 登録し直しの決済画面にも、登録メールアドレスを最初から入れる（調べられなければ、もとのリンクのまま）
+      const { buildCheckoutUrlSafe } = await import("./checkoutUrl");
+      const reRegisterUrl = (await buildCheckoutUrlSafe(plan?.univapayLinkUrl, user.email)).url;
 
       // 猶予期間の起点。万一 firstFailedPaymentAt が無ければ直近失敗日→更新日で代替。
       const startedAt = sub.firstFailedPaymentAt ?? sub.lastFailedPaymentAt ?? sub.updatedAt;
