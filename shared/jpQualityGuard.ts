@@ -497,6 +497,26 @@ export function findUnfilledPlaceholder(text: string): string | null {
   return m ? m[0] : null;
 }
 
+/**
+ * 「今がその季節」と書いているのに、月が合わない言い方を見つける（2026-12-29 夜間整備）。
+ * acc25 #9908「秋が深まると、お茶会、お琴や踊りの会に…」が12/29の案に出ていた。
+ * 日付と季節はプロンプトで渡しているが、指示だけでは戻ることがある。
+ * 「梅雨の時期は」「紅葉谷」「桜色」のような一般の話・名前は止めない。季節の移り変わりを今のこととして書く形だけを見る。
+ */
+export function findOffSeasonPhrase(text: string, month: number): string | null {
+  const RULES: ReadonlyArray<{ re: RegExp; months: readonly number[] }> = [
+    { re: /秋[がも]?(?:の)?深ま[っりるれ]|秋めい|すっかり秋/, months: [9, 10, 11] },
+    { re: /春めい|すっかり春|春本番/, months: [2, 3, 4, 5] },
+    { re: /夏本番|すっかり夏|夏真っ盛り/, months: [6, 7, 8, 9] },
+    { re: /冬本番|すっかり冬|冬めい/, months: [11, 12, 1, 2, 3] },
+  ];
+  for (const r of RULES) {
+    const m = String(text || "").match(r.re);
+    if (m && !r.months.includes(month)) return m[0];
+  }
+  return null;
+}
+
 /** 伏せ字で止めたときに、次の作り直しへ渡す一言 */
 export function unfilledPlaceholderRetryHint(found: string): string {
   return `前の案は「${found}」という伏せ字（空欄）が残っていたので使えない。伏せ字・空欄は一切書かない。具体的な名前を知らないときは、名前を出さずに相手に聞くだけにする（「私は${found}かな」のような自分の答えは書かない）。`;

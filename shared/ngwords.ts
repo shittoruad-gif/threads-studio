@@ -14,7 +14,8 @@ export function parseNgWords(raw: string | null | undefined): string[] {
       String(raw)
         .split(/[\n,、,]+/)
         .map((w) => w.trim())
-        .filter((w) => w.length > 0),
+        // ひらがな1字は言葉ではなく文字なので使わない（「る」が入ると本文の「る」が全部消える・2026-12-29）
+        .filter((w) => w.length > 0 && !/^[ぁ-ゖー]$/.test(w)),
     ),
   );
 }

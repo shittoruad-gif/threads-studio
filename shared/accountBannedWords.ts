@@ -119,6 +119,10 @@ export function scrubProjectForAccount<T extends Record<string, any>>(accountId:
   const out: Record<string, any> = { ...project };
   for (const [k, v] of Object.entries(project)) {
     if (k === 'id' || k === 'userId' || k === 'links' || k === 'ctaLink') continue;
+    // ★NGワードの欄は掃除しない（2026-12-29 夜間整備）。ここは「書かない言葉」の一覧で、文ではない。
+    //   登録の「治せる」から「治せ」だけを抜いて「る」というNGワードが生まれ、acc12 の本文から「る」が全部消えていた
+    //   （12/27〜29「フライにすのが定番」「動きにくさを感じとき」「乗人」）。acc10 も「マシンがサポート」→「がサポート」になっていた。
+    if (k === 'ngWords') continue;
     if (k === 'counselingResult' && typeof v === 'string') {
       try { out[k] = JSON.stringify(scrubValue(JSON.parse(v))); } catch { out[k] = scrubValue(v); }
       continue;

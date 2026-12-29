@@ -83,7 +83,7 @@ export function CheckoutEmailConfirmDialog({
                 onClick={copyEmail}
               >
                 {copied ? <Check className="mr-1.5 h-4 w-4" /> : <Copy className="mr-1.5 h-4 w-4" />}
-                {copied ? 'コピーしました' : 'メールアドレスをコピー'}
+                {copied ? 'コピーしました' : 'アドレスをコピー'}
               </Button>
               {copyFailed && (
                 <p className="mt-2 text-xs text-muted-foreground">

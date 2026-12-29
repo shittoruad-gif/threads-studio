@@ -2245,6 +2245,19 @@ export async function generateAutoPost(
       }
     } catch { /* ガード失敗時はそのまま */ }
 
+    // ★月に合わない季節の言い方（12月の「秋が深まると」・acc25 #9908）は、作り直しに回す（2026-12-29 夜間整備）。
+    try {
+      const { findOffSeasonPhrase } = await import('../shared/jpQualityGuard');
+      const month = new Date((fixedScheduledAt ?? new Date()).getTime() + 9 * 60 * 60 * 1000).getUTCMonth() + 1;
+      const off = findOffSeasonPhrase(naturalMain, month);
+      if (off) {
+        console.warn(`[AutoPost] offSeason: 「${off}」は${month}月に合わない → 作り直し userId=${userId} account=${threadsAccountId}`);
+        noteReject('offSeason', userId, threadsAccountId, postingTimeIndex,
+          `- 前の案の「${off}」は、今（${month}月）の季節に合わない。季節の移り変わりには触れずに書く。`, { detail: off, gaveUp: lastAttempt });
+        return false;
+      }
+    } catch { /* ガード失敗時はそのまま */ }
+
     // ★ツリーの利点を生かした投稿の試し（shared/treeDesign.ts）：型どおりに分けられない・禁じた話が入った下書きは作り直す。
     //   学習用の自社アカウントの試しの枠だけ。3回とも通らなければ、呼び出し側が通常の作り方に戻す。
     if (treeDesignTurn) {
