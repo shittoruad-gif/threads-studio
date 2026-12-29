@@ -1052,3 +1052,13 @@ FROM threadsAccounts ta WHERE ta.isActive=1 ORDER BY ta.id\""
 - 試験の切り口：今日の公開前 #9904・#9881 と昨日公開 #9828・#9794 を読み取り消しなし。玉島「マシン」表現 0件。
 - 累計不足（判断待ち）：@miraclelink2026 47／@autoshop_zero 45／@black_eyes_1896 37／@tsurutaka_seikotsuin 71／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。
 - 11:00 フォローの未処理 0件。返信待ち 1件（#85 斎藤様・12/24〜）。LINE 残り 3,112 通。ネタ帳：残り1件以下 16店。ピン留め確認 6アカウントとも「ピン留めなし」。@yokunaru4976seitai の連携は 12/24 に期限切れのまま（契約中の一覧には無い）。
+
+### 2026-12-30 朝の点検（水曜）
+- 本番は 1dfc6e6＝origin/main の先頭と一致（Coolify デプロイ記録 12/29 23:25 JST 完了・コンテナのイメージタグも一致）。/api/health 200。**12/29 の夜間整備の直し（c6caedf・e33d060）は未push＝本番に入っていない**（夜間の回が入力待ちのまま停止）。6時の生成：17人・66枠・失敗17。AccountHealth 完了（33アカウント・restricted 0・missingAlerts 0・reachAlerts 0）。ramp cap のログ 0件。
+- 昨日（12/29）の公開数で3件超：@moveact_pilates_tamashima 9・@moveact_seitai 7・@shittoru_official 5・@sinseikotu 4・@hatsukaichitenjinseitai 4・@saito_turuma 4（いずれも補填設定の範囲内）。契約に届かなかったのは @black_eyes_1896 0（#9908 が canceled・理由の記録なし）・@tsugumi_kampo 2・@tsurutaka_seikotsuin 0（#9866 が canceled・理由の記録なし）・@miraclelink2026 0（未承認で見送り）。
+- 枠の補充：@hatsukaichitenjinseitai・@black_eyes_1896 は1回ずつ実行し0本、@tsugumi_kampo は上限に達していて対象なし。3アカウントとも今日は契約どおり3件の予定（補填の上乗せ分だけ作れず）。自社2店は契約の本数が入っているため対象外。
+- 契約未満が2日以上続いた＝お詫びの候補（送信は三上様の承諾後）：@black_eyes_1896（12/27 0・12/28 2・12/29 0）、@tsugumi_kampo（12/28 2・12/29 2）。
+- 不自然な投稿（スクリプト）：0件。目視（8:20 時点で未公開・取り消しなし）：#9944 @moveact_seitai（確認なし 10:50）「夜遅くまで姿勢のバランスを確認して」、#9951 @tsugumi_kampo（承認待ち 11:20）やせられない方に養生茶で「内側から整えていく」、#9914 @take_kouzaki201462（承認待ち 17:24）「体重が減らないのは自律神経の乱れかも」、#9910 @takimoto_sora（承認待ち 22:13）「1日10秒の意識で姿勢が変わった高校生」。
+- 試験の切り口：今日の公開前 #9970・#9964・#9975・#9971 と昨日公開 #9904・#9881 を読み取り消しなし。玉島「マシン」表現 0件。
+- 累計不足（判断待ち）：@miraclelink2026 48／@autoshop_zero 45／@black_eyes_1896 40／@tsurutaka_seikotsuin 72／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。
+- 11:00 フォローの未処理 0件。返信待ち 1件（#85 斎藤様）。LINE 残り 3,010 通。ネタ帳：残り1件以下 14店。ピン留め確認 5アカウントとも「ピン留めなし」。
