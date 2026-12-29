@@ -169,15 +169,46 @@ describe("subscription.createCheckout", () => {
     ).rejects.toThrow('Invalid plan');
   });
 
-  it("returns the Univapay link for a valid paid plan", async () => {
+  it("決済画面のURLに登録メールアドレスを入れて返す（転送先が UnivaPay の決済画面のとき）", async () => {
+    const { __clearCheckoutUrlCache } = await import('./checkoutUrl');
+    __clearCheckoutUrlCache();
+    const fetchMock = vi.fn(async () => new Response(null, {
+      status: 301,
+      headers: { location: 'https://checkout.gopay.jp/info/00000000-0000-0000-0000-000000000000?secret=dummy' },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const ctx = createAuthContext();
+      const caller = appRouter.createCaller(ctx);
+      const result = await caller.subscription.createCheckout({ planId: 'light' });
+
+      expect(result.emailPrefilled).toBe(true);
+      const u = new URL(result.url);
+      expect(u.hostname).toBe('checkout.gopay.jp');
+      expect(u.searchParams.get('emailAddress')).toBe('test@example.com');
+      expect(u.searchParams.get('secret')).toBe('dummy');
+    } finally {
+      vi.unstubAllGlobals();
+      __clearCheckoutUrlCache();
+    }
+  });
+
+  it("転送先を調べられないときは、今までどおりの決済リンクを返す（決済を止めない）", async () => {
     const { getPlan } = await import('../shared/plans');
-    const ctx = createAuthContext();
-    const caller = appRouter.createCaller(ctx);
+    const { __clearCheckoutUrlCache } = await import('./checkoutUrl');
+    __clearCheckoutUrlCache();
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network down'); }));
+    try {
+      const ctx = createAuthContext();
+      const caller = appRouter.createCaller(ctx);
+      const result = await caller.subscription.createCheckout({ planId: 'light' });
 
-    const result = await caller.subscription.createCheckout({ planId: 'light' });
-
-    // 決済はUnivapayリンクに一本化。プラン定義のリンクがそのまま返る。
-    expect(result.url).toBe(getPlan('light')!.univapayLinkUrl);
+      expect(result.url).toBe(getPlan('light')!.univapayLinkUrl);
+      expect(result.emailPrefilled).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+      __clearCheckoutUrlCache();
+    }
   });
 });
 
