@@ -827,6 +827,11 @@ export const appRouter = router({
       //   free になるため subscription.planId から解決）の Univapay リンク。
       const isPaymentPastDue = subscription.status === 'past_due' || subscription.status === 'unpaid';
       const contractPlan = getPlan(subscription.planId);
+      // 登録し直しの決済画面にも、登録メールアドレスを最初から入れる（違うメールだとお支払いが結びつかない）。
+      // お支払いエラーのときだけ調べる。調べられなければ、もとのリンクのまま。
+      const reRegister = isPaymentPastDue
+        ? await (await import('./checkoutUrl')).buildCheckoutUrlSafe(contractPlan?.univapayLinkUrl, ctx.user.email)
+        : { url: null, emailPrefilled: false };
 
       return {
         planId: subscription.planId,
@@ -845,7 +850,8 @@ export const appRouter = router({
         // 決済失敗フォロー用
         isPaymentPastDue,
         failedPaymentCount: subscription.failedPaymentCount ?? 0,
-        reRegisterUrl: isPaymentPastDue ? (contractPlan?.univapayLinkUrl ?? null) : null,
+        reRegisterUrl: reRegister.url,
+        reRegisterEmailPrefilled: reRegister.emailPrefilled,
         contractPlanName: isPaymentPastDue ? (contractPlan?.name ?? null) : null,
       };
     }),
@@ -4731,7 +4737,8 @@ ${input.commentText}
           await db.updateSubscription(existing.id, { planId: plan.id, cancelAtPeriodEnd: false });
         } else {
           if (input.billing === 'guide_link') {
-            paymentLink = plan.univapayLinkUrl ?? null;
+            // そのお客様の登録メールアドレスを最初から入れた決済画面のURLにする（このお客様専用。ほかの方へ渡さない）
+            paymentLink = (await (await import('./checkoutUrl')).buildCheckoutUrlSafe(plan.univapayLinkUrl, user.email)).url;
             if (!paymentLink) warnings.push('このプランには支払いリンクが登録されていません。');
           }
           // 旧契約が残っていれば、明示された場合だけUnivaPay側を解約する（二重課金防止）
@@ -4874,6 +4881,9 @@ ${input.commentText}
         const { TAKEOVER_GRACE_DAYS, takeoverDaysLeft } = await import('../shared/takeover');
         const daysLeft = takeoverDaysLeft(user.takeoverPendingAt, new Date());
         const { sendEmail } = await import('./_core/notification');
+        // 貼られた決済リンクが UnivaPay のものなら、このお客様の登録メールアドレスを最初から入れる（違えば、そのまま）
+        const takeoverPayUrl = (await (await import('./checkoutUrl')).buildCheckoutUrlSafe(input.paymentLinkUrl, user.email)).url ?? input.paymentLinkUrl;
+        const takeoverPayHref = takeoverPayUrl.replace(/&(?!amp;)/g, '&amp;').replace(/"/g, '%22');
         const price = input.monthlyPrice.toLocaleString();
         const store = (user.storeName || user.name || '').replace(/</g, '&lt;');
         const ok = await sendEmail({
@@ -4887,7 +4897,7 @@ ${input.commentText}
             代理店との契約終了に伴い、今後は当社が<strong>直接</strong>お引き継ぎいたします。</p>
             <p>月額はこれまでと同じ <strong>${price}円</strong> です。機能・データ・設定はそのまま、
             何も変わりません。下のリンクからお支払いのご登録をお願いいたします。</p>
-            <a href="${input.paymentLinkUrl}" style="display:inline-block;background:#10b981;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;margin:16px 0;">お支払いを登録する（月額${price}円）</a>
+            <a href="${takeoverPayHref}" style="display:inline-block;background:#10b981;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;margin:16px 0;">お支払いを登録する（月額${price}円）</a>
             <p style="font-size:13px;color:#6b7280;">お手続きの目安は残り${daysLeft}日です（猶予期間は${TAKEOVER_GRACE_DAYS}日間）。
             期間中も通常どおりご利用いただけます。ご不明点はこのメールへの返信でお気軽にどうぞ。</p>
           </div>`,

@@ -92,3 +92,20 @@ export async function buildCheckoutUrl(
   if (!prefilled) return { url: linkUrl, emailPrefilled: false };
   return { url: prefilled, emailPrefilled: true };
 }
+
+/**
+ * メール・管理画面・お支払いエラーの案内など、申し込みボタン以外の入口で使う。
+ * 決済リンクが無ければ null。何があっても止めない（失敗したら、もとのリンクをそのまま返す）。
+ */
+export async function buildCheckoutUrlSafe(
+  linkUrl: string | null | undefined,
+  email: string | null | undefined,
+): Promise<{ url: string | null; emailPrefilled: boolean }> {
+  if (!linkUrl) return { url: null, emailPrefilled: false };
+  try {
+    return await buildCheckoutUrl(linkUrl, email);
+  } catch (e) {
+    console.warn(`[Checkout] 事前入力のURLを作れませんでした: ${(e as Error)?.name ?? 'error'}`);
+    return { url: linkUrl, emailPrefilled: false };
+  }
+}

@@ -226,6 +226,14 @@ const APP_BASE_URL =
   'https://threads-studio.com';
 
 /**
+ * 決済画面へのリンクを載せるメールに添える一文。
+ * 決済画面で登録と違うメールアドレスを使われると、お支払いがアカウントに結びつかない。
+ */
+function checkoutEmailNote(registeredEmail: string): string {
+  return `<p>お支払い画面のメールアドレスは、<strong>ご登録のもの（${escapeHtml(registeredEmail)}）</strong>のままお進みください。空のときは、同じメールアドレスを入力してください（違うメールアドレスですと、お支払いがアカウントに反映されません）。</p>`;
+}
+
+/**
  * 共通の見た目テンプレート
  */
 function emailShell(
@@ -236,8 +244,10 @@ function emailShell(
   // 決済以外の用途（サービスのご案内など）で、末尾の断り書きを差し替えるため
   footerNote?: string,
 ): string {
+  // 決済画面のURLはパラメータ（&）を含むので、href の中では &amp; にする
+  const ctaHref = ctaUrl ? ctaUrl.replace(/&(?!amp;)/g, '&amp;').replace(/"/g, '%22') : ctaUrl;
   const cta = ctaLabel && ctaUrl
-    ? `<a href="${ctaUrl}" style="display: inline-block; background: #ef4444; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; margin: 16px 0; font-weight: bold;">${ctaLabel}</a>`
+    ? `<a href="${ctaHref}" style="display: inline-block; background: #ef4444; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; margin: 16px 0; font-weight: bold;">${ctaLabel}</a>`
     : '';
   const footer = footerNote
     ?? 'このメールは Threads Studio の決済システムから自動送信されています。<br />お心当たりがない場合は、お手数ですがサポートまでご連絡ください。';
@@ -304,6 +314,7 @@ export async function sendPaymentFailedEmail(
         ${urgency}
         ${retryStr}
         <p>サービス停止を避けるため、お手数ですが以下のボタンからカード情報のご登録をお願いいたします（新しいカードでの再登録になります）。</p>
+        ${updateUrl ? checkoutEmailNote(to) : ''}
       `,
       'カード情報を登録する',
       portalUrl,
@@ -530,6 +541,7 @@ export async function sendSubscriptionStoppedEmail(
         本日付で有料プランを一時停止しました。</p>
         <p>自動投稿などの有料機能は現在ご利用いただけません。引き続きご利用になる場合は、
         以下のボタンからカード情報を登録のうえ、プランを再開してください。</p>
+        ${updateUrl ? checkoutEmailNote(to) : ''}
         <p>ご不明な点がございましたら、お気軽にサポートまでご連絡ください。</p>
       `,
       'プランを再開する',
