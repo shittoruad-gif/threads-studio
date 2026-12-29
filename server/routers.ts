@@ -958,7 +958,12 @@ export const appRouter = router({
             message: 'このプランの決済リンクが未設定です。お手数ですがサポートまでお問い合わせください。',
           });
         }
-        return { url: plan.univapayLinkUrl };
+        // ★決済画面のメールアドレス欄に、登録メールアドレスを最初から入れる（2026-12-29）。
+        //   別のメールアドレスを入力されて、お支払いがアカウントに結びつかない事故を防ぐ。
+        //   入れられないときは今までどおりのリンクを返す（決済は止めない）。画面側で確認を必ずはさむ。
+        const { buildCheckoutUrl } = await import('./checkoutUrl');
+        const built = await buildCheckoutUrl(plan.univapayLinkUrl, ctx.user.email);
+        return { url: built.url, emailPrefilled: built.emailPrefilled };
       }),
 
     // 解約・プラン変更は univapay ルーター（univapay.cancelSubscription /
