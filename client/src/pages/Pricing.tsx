@@ -17,6 +17,7 @@ import {
   ALL_CAMPAIGN_CODES,
 } from '../../../shared/plans';
 import { PlanChangeDialog } from '@/components/PlanChangeDialog';
+import { CheckoutEmailConfirmDialog } from '@/components/CheckoutEmailConfirmDialog';
 
 const PLAN_ICONS: Record<string, React.ReactNode> = {
   free: <Zap className="w-6 h-6" />,
@@ -161,30 +162,34 @@ export default function Pricing() {
   // 決済ページのURL。取得できたのに開けなかった場合は、押せるリンクとして画面に出す。
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
 
+  // お支払い画面へ進む前の確認（登録メールアドレスの確認）。押さないと決済へ進めない。
+  const [checkoutConfirm, setCheckoutConfirm] = useState<{ url: string; emailPrefilled: boolean } | null>(null);
+
   const createCheckout = trpc.subscription.createCheckout.useMutation({
     onSuccess: (data) => {
       if (!data.url) return;
-      // 決済メール≠登録メールだとWebhookでユーザー特定できず自動反映されないため、
-      // 遷移の瞬間に必ず注意を出す。
-      toast.info('決済ページに移動します...', {
-        description: user?.email
-          ? `お支払い画面では、ご登録のメールアドレス（${user.email}）をご入力ください。`
-          : 'お支払い画面では、アプリにご登録のメールアドレスをご入力ください。',
-        duration: 10000,
-      });
-
-      // ★ここは window.open にしてはいけない。
-      //   通信が終わったあとに呼ぶ window.open は「利用者の操作から離れた」
-      //   ポップアップとみなされ、スマホのブラウザやLINE内ブラウザで遮断される。
-      //   実際に「申し込むボタンを押しても画面が切り替わらない」というご連絡があった。
-      //   同じタブで移動すれば遮断されない。
-      setCheckoutUrl(data.url);
-      window.location.href = data.url;
+      // ★決済メール≠登録メールだとWebhookでユーザー特定できず自動反映されない。
+      //   以前はここで10秒のトーストを出してすぐ決済へ移動していたが、読み飛ばされて
+      //   実際に「お支払い済みなのに未払いの表示」が起きた（2026-12-29）。
+      //   → 確認の画面を出し、「確認しました。支払いへ進む」を押してから移動する。
+      setCheckoutConfirm({ url: data.url, emailPrefilled: !!data.emailPrefilled });
     },
     onError: (error) => {
       toast.error(error.message);
     },
   });
+
+  const proceedToCheckout = () => {
+    if (!checkoutConfirm) return;
+    const url = checkoutConfirm.url;
+    // ★ここは window.open にしてはいけない。
+    //   スマホのブラウザやLINE内ブラウザでポップアップとして遮断され、
+    //   「申し込むボタンを押しても画面が切り替わらない」というご連絡が実際にあった。
+    //   同じタブで移動すれば遮断されない。
+    setCheckoutUrl(url);
+    setCheckoutConfirm(null);
+    window.location.href = url;
+  };
 
   const cancelPending = trpc.univapay.cancelPendingPlanChange.useMutation({
     onSuccess: (res: any) => {
@@ -534,7 +539,7 @@ export default function Pricing() {
         {isAuthenticated && (
           <div className="max-w-3xl mx-auto -mt-8 mb-16 text-center">
             <p className="text-sm text-muted-foreground bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 inline-block max-w-full">
-              💡 お支払い手続きの際は、アプリにご登録のメールアドレス
+              お支払い手続きの際は、アプリにご登録のメールアドレス
               {user?.email ? <span className="font-semibold text-foreground break-all">（{user.email}）</span> : ''}
               をご入力ください。別のメールアドレスですと、プランの自動反映ができない場合があります。
             </p>
@@ -673,6 +678,15 @@ export default function Pricing() {
           </Button>
         </div>
       </div>
+
+      {/* お支払い画面へ進む前の確認（登録メールアドレス） */}
+      <CheckoutEmailConfirmDialog
+        open={checkoutConfirm !== null}
+        onOpenChange={(open) => { if (!open) setCheckoutConfirm(null); }}
+        email={user?.email}
+        emailPrefilled={checkoutConfirm?.emailPrefilled ?? false}
+        onProceed={proceedToCheckout}
+      />
 
       {/* Plan Change Dialog */}
       <PlanChangeDialog
