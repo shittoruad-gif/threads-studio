@@ -841,7 +841,9 @@ async function startServer() {
             ? (existing?.failedPaymentCount ?? 1)
             : (existing?.failedPaymentCount ?? 0) + 1;
           const contractPlan = getPlan(existing?.planId ?? matchedPlanId ?? 'light');
-          const reRegisterUrl = contractPlan?.univapayLinkUrl ?? null;
+          // 登録し直しの決済画面にも、登録メールアドレスを最初から入れる（調べられなければ、もとのリンクのまま）
+          const { buildCheckoutUrlSafe } = await import('../checkoutUrl');
+          const reRegisterUrl = (await buildCheckoutUrlSafe(contractPlan?.univapayLinkUrl, user.email)).url;
           if (existing) {
             await db.updateSubscription(existing.id, {
               status: 'past_due',

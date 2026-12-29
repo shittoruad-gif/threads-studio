@@ -5,7 +5,7 @@ import {
   withPrefilledEmail,
   checkoutUrlForLog,
 } from "../shared/checkoutEmail";
-import { resolveUnivapayLink, buildCheckoutUrl, __clearCheckoutUrlCache } from "./checkoutUrl";
+import { resolveUnivapayLink, buildCheckoutUrl, buildCheckoutUrlSafe, __clearCheckoutUrlCache } from "./checkoutUrl";
 
 const CHECKOUT = "https://checkout.gopay.jp/info/00000000-0000-0000-0000-000000000000?secret=dummy";
 const SHORT = "https://univa.cc/dummy";
@@ -133,5 +133,25 @@ describe("決済リンクの転送先を調べる（server/checkoutUrl）", () =
     vi.stubGlobal("fetch", redirectTo(CHECKOUT));
     await buildCheckoutUrl(SHORT, "secret-person@example.com");
     expect(logs.join("\n")).not.toContain("secret-person@example.com");
+  });
+
+  it("申し込みボタン以外の入口（メール・お支払いエラーの案内）：止めない", async () => {
+    expect(await buildCheckoutUrlSafe(null, "a@example.com")).toEqual({ url: null, emailPrefilled: false });
+    expect(await buildCheckoutUrlSafe(undefined, "a@example.com")).toEqual({ url: null, emailPrefilled: false });
+
+    __clearCheckoutUrlCache();
+    vi.stubGlobal("fetch", redirectTo(CHECKOUT));
+    const ok = await buildCheckoutUrlSafe(SHORT, "a@example.com");
+    expect(ok.emailPrefilled).toBe(true);
+    expect(new URL(ok.url!).searchParams.get("emailAddress")).toBe("a@example.com");
+
+    // 調べられない・UnivaPay 以外のリンク・メールなし → もとのリンクのまま
+    __clearCheckoutUrlCache();
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("down"); }));
+    expect(await buildCheckoutUrlSafe(SHORT, "a@example.com")).toEqual({ url: SHORT, emailPrefilled: false });
+    __clearCheckoutUrlCache();
+    vi.stubGlobal("fetch", redirectTo("https://pay.example/form"));
+    expect(await buildCheckoutUrlSafe("https://short.example/x", "a@example.com")).toEqual({ url: "https://short.example/x", emailPrefilled: false });
+    expect(await buildCheckoutUrlSafe(SHORT, null)).toEqual({ url: SHORT, emailPrefilled: false });
   });
 });
