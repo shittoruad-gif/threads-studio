@@ -2623,6 +2623,24 @@ export async function generateAutoPost(
     // ★書き出し・同じ文・1行目の地名の繰り返し（shared/repetitionGuard.ts・2026-10-05 三上様「同じ投稿ばかり」）。
     //   既存の重複検査は店名・地名・実績の数字を外して比べるため、それらを含む文が丸ごと繰り返されても通っていた。
     //   ここでは外さずに比べる。枠を空けないよう、最後の作り直しと保証パスでは止めない。
+    // ★同じ日の投稿と最初の1文が同じ（2026-12-30 acc45 #9951・#9953）：途中の回は作り直し、最後の回・保証パスはその1文だけを外して出す（枠は消さない）。
+    try {
+      const rg = await import('../shared/repetitionGuard');
+      const { start, end } = bizId.jstDayRange(fixedScheduledAt ?? getNextPostingTime(postingTimeIndex, bestHours));
+      const today = (await db.getAccountPostsBetween(threadsAccountId, start, end)).map((r) => r.content);
+      const dupOpen = rg.sameDayOpening(naturalMain, today, await ownerRepetitionKeys());
+      if (dupOpen && !lastAttempt && !guarantee) {
+        console.warn(`[AutoPost] sameDayOpening: 今日の投稿と同じ1文目「${dupOpen.slice(0, 24)}」→ 作り直し userId=${userId} account=${threadsAccountId}`);
+        noteReject('repetition', userId, threadsAccountId, postingTimeIndex,
+          `- 最初の文「${dupOpen.slice(0, 40)}」は、今日のほかの投稿と同じ。この文は使わず、別の入り方にする。`, { detail: `同じ日 ${dupOpen.slice(0, 32)}` });
+        return false;
+      }
+      if (dupOpen) {
+        const cut = rg.dropFirstSentence(naturalMain);
+        console.warn(`[AutoPost] sameDayOpening: 今日の投稿と同じ1文目「${dupOpen.slice(0, 24)}」→ ${cut ? '外して出す' : '外すと短い・つながらないためそのまま出す'} userId=${userId} account=${threadsAccountId}`);
+        if (cut) naturalMain = cut;
+      }
+    } catch (e) { console.warn(`[AutoPost] sameDayOpening をとばしました: ${(e as Error)?.message}`); }
     if (!lastAttempt && !guarantee && recentPosts.length > 0) {
       const rg = await import('../shared/repetitionGuard');
       const { identityTokens } = await import('../shared/identityGuard');

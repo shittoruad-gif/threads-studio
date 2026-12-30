@@ -81,6 +81,42 @@ export function repeatedSentences(text: string, recent: readonly string[], opts:
     .filter((s) => pool.filter((p) => p.has(s)).length >= (opts.min ?? R.sentence.min));
 }
 
+const NON_LETTERS_RE = new RegExp('[^\\p{L}\\p{N}]', 'gu');
+const LEADING_DECOR_RE = new RegExp('^[^\\p{L}\\p{N}「『【#📍]+', 'u');
+const lettersOnly = (s: string) => String(s || '').replace(NON_LETTERS_RE, '');
+
+/** 最初の1文（本文の頭から、最初の「。！？」か改行まで） */
+function firstSentence(text: string): string {
+  return String(text || '').split(/(?<=[。！？!?\n])/).find((s) => lettersOnly(s).length > 0) ?? '';
+}
+
+/**
+ * 同じ日の投稿と、最初の1文が一字一句同じか（2026-12-30 夜間整備）。同じならその文を返す。
+ * きっかけ：acc45 #9951・#9953 が「これまでに相談件数300名を超える更年期世代の女性たちとお話ししてきました。」で、
+ *   同じ日に2本続けて始まっていた（45日の自動の投稿2,638本で8組・うち7組が acc45）。
+ *   R2・R3 は「直近6本に2本以上」で数えるため、同じ日の2本目は通っていた。
+ * 記号・空白・絵文字の違いは同じとみなす。短い問いかけやあいさつは見ない。ご本人の文は止めない。
+ */
+export function sameDayOpening(text: string, today: readonly string[], owner?: { openings: Set<string> }): string | null {
+  const first = firstSentence(text);
+  const key = lettersOnly(first);
+  if (Array.from(key).length < 12 || owner?.openings.has(openingKey(text))) return null;
+  return today.some((t) => lettersOnly(firstSentence(t)) === key) ? first.trim() : null;
+}
+
+/**
+ * 最初の1文を外す（枠を消さない最後の回用）。残りが keepAtLeast 字未満・前の文を受ける言葉で始まるときは null（＝外さずに出す）。
+ */
+export function dropFirstSentence(text: string): string | null {
+  const first = firstSentence(text);
+  if (!first) return null;
+  const src = String(text);
+  const rest = src.slice(src.indexOf(first) + first.length).replace(LEADING_DECOR_RE, '').trim();
+  if (Array.from(norm(rest)).length < R.sentence.keepAtLeast) return null;
+  if (/^(そ[のれんうこ]|こ[のれんうこ]|だから|ですから|でも|しかし|ただ|なので|また|さらに|すると|けれど|とはいえ|中でも)/.test(rest)) return null;
+  return rest;
+}
+
 /** 1行目に地名・店名などの「この店を指す言葉」が入っているか */
 export function identityInFirstLine(text: string, tokens: readonly string[]): boolean {
   const first = norm(String(text || '').split(/\r?\n/).map((l) => l.trim()).find((l) => l.length > 0) ?? '');
