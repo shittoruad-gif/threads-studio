@@ -146,6 +146,13 @@ const PRICE_WORDS = ['無料', '0円', '０円', 'タダ', '割引', '半額', '
  */
 const HOSPITALITY_RE = /(お茶|紅茶|ハーブティー|コーヒー|珈琲|おしぼり|ブランケット|ひざ掛け|膝掛け|お菓子)[をも]?[^。！？!?\n]{0,8}(いれて|淹れて|入れて|ご?用意して|お出しして|温めて)[^。！？!?\n]{0,6}お待ち/;
 
+/**
+ * 施術のあとに飲み物を出しているように読める文（2026-12-30 夜間整備 acc33 #9920「施術のあとに温かいお茶を飲む時間。」に✕）。
+ * お茶は登録に無いのに、19日で4本（#8730・#9303・#9708・#9920）同じ話が出ていた。上の「お待ちしています」の形には当たらない。
+ * 直近45日の自動の投稿で当たるのはこの4本だけ。飲み物の名前が登録にあるお店は止めない。
+ */
+const AFTER_CARE_DRINK_RE = /(?:施術|ケア|整体|レッスン|トリートメント|セッション)(?:の|が終わった)?(?:後|あと)[^。！？!?\n]{0,14}(お茶|紅茶|ハーブティー|コーヒー|珈琲|白湯)[^。！？!?\n]*/;
+
 export function ruleBasedFabrications(draft: string, facts: string): FabricationItem[] {
   // ★「効果を保証するものではありません」のような打ち消しの注意書きは約束ではないので、先に外してから見る（2026-10-04 点検）
   const d = String(draft || '').replace(/(無料|保証|返金|割引)(する|される|を|は|が|も)?(ものでは|わけでは|では)?(ありません|ございません|しません|できません|いたしません|いたしかねます)/g, '');
@@ -154,6 +161,8 @@ export function ruleBasedFabrications(draft: string, facts: string): Fabrication
     .map((w) => ({ quote: w, kind: 'price' as const, reason: `「${w}」は登録に無い` }));
   const host = d.match(HOSPITALITY_RE);
   if (host && !f.includes(host[1]!)) out.push({ quote: host[0], kind: 'event', reason: `「${host[1]}」のもてなしは登録に無い` });
+  const drink = d.match(AFTER_CARE_DRINK_RE);
+  if (drink && !f.includes(drink[1]!)) out.push({ quote: drink[0], kind: 'event', reason: `施術のあとの「${drink[1]}」は登録に無い` });
   return out;
 }
 
