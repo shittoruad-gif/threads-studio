@@ -1062,3 +1062,13 @@ FROM threadsAccounts ta WHERE ta.isActive=1 ORDER BY ta.id\""
 - 試験の切り口：今日の公開前 #9970・#9964・#9975・#9971 と昨日公開 #9904・#9881 を読み取り消しなし。玉島「マシン」表現 0件。
 - 累計不足（判断待ち）：@miraclelink2026 48／@autoshop_zero 45／@black_eyes_1896 40／@tsurutaka_seikotsuin 72／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。
 - 11:00 フォローの未処理 0件。返信待ち 1件（#85 斎藤様）。LINE 残り 3,010 通。ネタ帳：残り1件以下 14店。ピン留め確認 5アカウントとも「ピン留めなし」。
+
+### 2026-12-31 朝の点検（木曜）
+- 本番は e4ee46d＝origin/main の先頭と一致（Coolify デプロイ記録 12/31 00:09 JST 完了・ssh 経由で取得）。/api/health 200。6時の生成：17人・68枠・失敗17。AccountHealth 完了（33アカウント・restricted 0・missingAlerts 0・reachAlerts 0）。ramp cap のログ 0件。
+- 昨日（12/30）の公開数で3件超：@moveact_pilates_tamashima 7・@moveact_seitai 7・@shittoru_official 5・@saito_turuma 4。@doisekkotsuin 2（契約1＋補填1）。契約に届かなかったのは @esthe_prestige_r 0（#9911 にご本人が✕）・@esthetic.salon_prestige 2（#9920 に✕）・@autoshop_zero 2・@miraclelink2026 0（#9909 canceled）。
+- 枠の補充：@black_eyes_1896 不足2 → 1本（#10047）で今日3件、@tsugumi_kampo 不足1 → 1本（#10048・保証パス）で今日3件。@hatsukaichitenjinseitai は補填込みの上限4件に達していて0本。3アカウントとも契約の3件に届く予定（承認待ち）。自社2店（各9件）は契約の本数が入っているため対象外。
+- お詫びの候補だった @black_eyes_1896・@tsugumi_kampo は、昨日どちらも3件公開。
+- 不自然な投稿（スクリプト）：0件。目視（8:12 時点で未公開・取り消しなし）は night-todo の 12/31 朝の欄。
+- 試験の切り口：今日の公開前 #10043（返信で教えて #10031・#10024・#9994 も）と、公開済み #9964・#9970・#9971・#9975・#10030 を読み取り消しなし。玉島「マシン」表現 0件。
+- 累計不足（判断待ち）：@miraclelink2026 49／@autoshop_zero 45／@black_eyes_1896 40／@tsurutaka_seikotsuin 72／お試し：@shittoru.s 44・@tama.yurazoku 27。@esthe_prestige_r は個別設定1日1件のまま。
+- 11:00 フォローの未処理 0件。返信待ち 1件（#85）。LINE 残り 2,933 通。ネタ帳：残り1件以下 12店。ピン留め確認 5アカウントとも「ピン留めなし」。
