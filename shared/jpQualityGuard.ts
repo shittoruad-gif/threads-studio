@@ -536,6 +536,42 @@ export function findOffSeasonPhrase(text: string, month: number): string | null 
   return null;
 }
 
+/**
+ * 年末年始（12/29〜1/3）に、店が開いていると読める文を見つける（2026-12-31 夜間整備）。
+ * acc12 #10031「Moveact金光店は21時まで灯りがついているので…」が、お休みの12/31に公開されていた。
+ * 年末年始の休みは登録に無く、どの店が開いているかは分からない。営業時間に触れなければ、開いている店にも閉まっている店にも嘘にならない。
+ * LINE・オンラインの相談の受付、お休みのお知らせ、店と関係ない時刻（ゲームの21時など）は止めない。
+ */
+export function findNewYearOpenPhrase(text: string, month: number, day: number): string | null {
+  if (!((month === 12 && day >= 29) || (month === 1 && day <= 3))) return null;
+  const OPEN = "(?:営業|診療|開い|開け|灯り|受付|受け付け|お越し|完全予約制)";
+  const RULES = [
+    new RegExp(`(?:[0-9０-９]{1,2}|[一二三四五六七八九十]{1,3})\\s*(?:時半?|[:：][0-9０-９]{2})\\s*まで[^。\\n]{0,12}${OPEN}[^。\\n]*`),
+    new RegExp(`(?:土日も|土曜も|日曜も|祝日も|夜遅くまで|年末年始も|お正月も|本日も|今日も|年中無休)[^。\\n]{0,10}(?:営業|診療|開い|開け|受付|受け付け)[^。\\n]*`),
+    /(?:営業|診療)(?:して(?:い?ます|い?る)|を?行って|中です)[^。\n]*/,
+  ];
+  for (const s of String(text || "").split(/(?<=[。！？!?\n])/)) {
+    if (/休み|休業|休診|LINE|ライン|オンライン/.test(s)) continue;
+    for (const re of RULES) { const m = s.match(re); if (m) return m[0].slice(0, 40); }
+  }
+  return null;
+}
+
+/**
+ * 書き出しが「〜大切にしているポイントです」「〜するコツです」なのに、何がコツなのかがどこにも無い投稿を見つける（2026-12-31 夜間整備）。
+ * acc12 #10033「スポーツの現場でも大切にしている股関節をスムーズに動かすコツです。」（続きは店の紹介だけ）。
+ * コツを先に書いてから「〜お伝えしているコツです」と結ぶ投稿・「〜するのがコツです」は止めない。
+ * 直近45日2,919本で当たるのは #9982 と #10033 の2本。
+ */
+export function findEmptyTip(text: string): string | null {
+  const parts = String(text || "").split(/(?<=[。！？!?\n])/).map((x) => x.trim()).filter(Boolean);
+  const first = parts[0] ?? "";
+  if (!/(大切にし|お伝えし|意識し|心がけ|おすすめし|実践し)て(い?る|います)[^。]*(コツ|ポイント)です[。！]?$/.test(first)) return null;
+  const rest = parts.slice(1).join("");
+  if (/(伸ば|回し|回す|吐[いくき]|吸[いうっ]|開[いくき]|寄せ|立て|曲げ|押[しすさ]|乗せ|置[いくき]|倒[しす]|温め|ゆっくり|まずは|[0-9０-９]+\s*(秒|回|つ))/.test(rest)) return null;
+  return first.slice(0, 40);
+}
+
 /** 伏せ字で止めたときに、次の作り直しへ渡す一言 */
 export function unfilledPlaceholderRetryHint(found: string): string {
   return `前の案は「${found}」という伏せ字（空欄）が残っていたので使えない。伏せ字・空欄は一切書かない。具体的な名前を知らないときは、名前を出さずに相手に聞くだけにする（「私は${found}かな」のような自分の答えは書かない）。`;

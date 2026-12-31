@@ -2258,6 +2258,27 @@ export async function generateAutoPost(
       }
     } catch { /* ガード失敗時はそのまま */ }
 
+    // ★年末年始に「21時まで営業」と読める文（acc12 #10031）／コツと言いながら中身が無い書き出し（acc12 #10033）は作り直す（2026-12-31 夜間整備）。
+    try {
+      const { findNewYearOpenPhrase, findEmptyTip } = await import('../shared/jpQualityGuard');
+      const jst = new Date((fixedScheduledAt ?? new Date()).getTime() + 9 * 60 * 60 * 1000);
+      const open = findNewYearOpenPhrase(naturalMain, jst.getUTCMonth() + 1, jst.getUTCDate());
+      if (open) {
+        console.warn(`[AutoPost] newYearHours: 「${open}」は年末年始に店が開いていると読める → 作り直し userId=${userId} account=${threadsAccountId}`);
+        noteReject('newYearHours', userId, threadsAccountId, postingTimeIndex,
+          `- 前の案の「${open}」は、年末年始のお休みの間も店が開いていると読める。営業時間・受付時間・「開いています」には触れずに書く。`, { detail: open, gaveUp: lastAttempt });
+        return false;
+      }
+      //   ⛔枠は消さない：保証パスの最後の1本はここでは止めず、下の coherenceGate の1文直しに任せる。
+      const emptyTip = findEmptyTip(naturalMain);
+      if (emptyTip && !(guarantee && String(retryHint || '').includes('★最後の1本。'))) {
+        console.warn(`[AutoPost] emptyTip: 「${emptyTip}」と書いているのにコツの中身が無い → 作り直し userId=${userId} account=${threadsAccountId}`);
+        noteReject('emptyTip', userId, threadsAccountId, postingTimeIndex,
+          `- 前の案は「${emptyTip}」と書いているのに、何をするのかがどこにも無い。コツ・ポイントと書くなら、先にその中身（どこを・どう動かすか）を1文で書く。`, { detail: emptyTip, gaveUp: lastAttempt });
+        return false;
+      }
+    } catch { /* ガード失敗時はそのまま */ }
+
     // ★ツリーの利点を生かした投稿の試し（shared/treeDesign.ts）：型どおりに分けられない・禁じた話が入った下書きは作り直す。
     //   学習用の自社アカウントの試しの枠だけ。3回とも通らなければ、呼び出し側が通常の作り方に戻す。
     if (treeDesignTurn) {
