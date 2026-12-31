@@ -463,3 +463,19 @@ describe("書き出しの「〜に悩んでいます。」を読む人への呼�
     expect(src).toContain("悩んでいる人を書き手に入れ替えない");
   });
 });
+
+describe("1文だけの言い換えが、同意を求める問いかけを持ち込まない（2026-12-31 週次リサーチ・#9776）", () => {
+  it("元の文に無い族・決まり文句が入ったら使わない／元からある形・ふつうの言い換えは止めない", async () => {
+    const { introducesTic } = await import("../shared/jpQualityGuard");
+    expect(introducesTic("産後の骨盤が気になっている方へ。", "産後の不調にお困りではありませんか？")).toBe(true);
+    expect(introducesTic("肩が重い日が続きます。", "肩が重いと思っていませんか？")).toBe(true);
+    expect(introducesTic("肩が重い日が続きます。", "肩の重さが抜けない日があります。")).toBe(false);
+    expect(introducesTic("疲れていませんか？", "お疲れではありませんか？")).toBe(false);
+  });
+  it("生成の流れ：同じ言い回し・意味が通るか・文末の3つの直しがこの検査を通る", () => {
+    const src = require("fs").readFileSync(require("path").join(__dirname, "autoPostScheduler.ts"), "utf-8");
+    expect(src).toContain("introducesTic(naturalMain, fixed)");
+    expect(src).toContain("introducesTic(repairTarget ?? text, fixed)");
+    expect(src).toContain("introducesTic(text, fixed)");
+  });
+});

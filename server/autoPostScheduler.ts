@@ -13,7 +13,7 @@ import { getPlan } from "../shared/plans";
 import { OCCUPIED_GAP_MINUTES, parseFixedPostHours, planFixedDaySlots, fixedSlotTimes, slotTimeForIndex, nudgeAwayFromOccupied } from "../shared/fixedPostHours";
 import { buildCtaText } from "../shared/autoPostCta";
 import { charBudgetFor, resolveWithAlternation, POST_LENGTHS, trimToBudget, SHORT_TARGET_NOTE } from "../shared/postLength";
-import { applyTicSentenceRepair, checkNaturalized, endsWithQuestion, findAgreementQuestion, findBannedTic, findRepeatedHookNumber, hasTicOrAgreement, findRepeatedPhraseExcept, repeatCoversBody, findTicSentence, polishPunctuation } from "../shared/jpQualityGuard";
+import { applyTicSentenceRepair, checkNaturalized, endsWithQuestion, findAgreementQuestion, findBannedTic, findRepeatedHookNumber, hasTicOrAgreement, introducesTic, findRepeatedPhraseExcept, repeatCoversBody, findTicSentence, polishPunctuation } from "../shared/jpQualityGuard";
 import { generateThreadsPrompt } from "../shared/threadsPrompts";
 import { SEASONAL_TOPICS } from "../shared/seasonalTopics";
 import { pickAngle, getAngle } from "../shared/postAngles";
@@ -2457,7 +2457,7 @@ export async function generateAutoPost(
         if (plain.length === 0) return text;
         const res = await invokeLLM({ purpose: 'post_plain_ending_repair', temperature: 0.1, messages: [{ role: 'user', content: pe.plainEndingRepairPrompt(plain) }] } as any);
         const fixed = pe.applyPlainEndingRepair(text, plain, (res.choices[0]?.message?.content ?? '').toString());
-        if (!fixed || !(await repairKeepsHealthOk(text, fixed))) return text;
+        if (!fixed || introducesTic(text, fixed) || !(await repairKeepsHealthOk(text, fixed))) return text;
         console.log(`[AutoPost] 言い切りの文末${plain.length}文 → 文末だけ直した（作り直さない） userId=${userId} account=${threadsAccountId}`);
         if (!isDryRun()) void db.recordPostReject({ userId, threadsAccountId, guard: 'plainEndingRepaired', detail: `言い切りの文末：${plain.length}文` }).catch(() => undefined);
         return fixed;
@@ -2517,7 +2517,7 @@ export async function generateAutoPost(
           if (bad) {
             const res = await invokeLLM({ purpose: 'post_dup_repair', messages: [{ role: 'user', content: dupRepairPrompt(bad, dup, naturalMain) }] });
             const fixed = applyDupRepair(naturalMain, bad, (res.choices[0]?.message?.content ?? '').toString());
-            if (fixed && !findRepeatedPhraseExcept(fixed, recentPosts, dupOpts) && !findBannedTic(fixed) && (await repairKeepsHealthOk(naturalMain, fixed))) {
+            if (fixed && !findRepeatedPhraseExcept(fixed, recentPosts, dupOpts) && !findBannedTic(fixed) && !introducesTic(naturalMain, fixed) && (await repairKeepsHealthOk(naturalMain, fixed))) {
               console.log(`[AutoPost] 同じ言い回し「${dup}」→ その1文だけ言い換えた（作り直さない） userId=${userId} account=${threadsAccountId}`);
               if (!isDryRun()) void db.recordPostReject({ userId, threadsAccountId, guard: 'duplicatePhraseRepaired', detail: dup.slice(0, 80) }).catch(() => undefined);
               naturalMain = fixed;
@@ -2762,6 +2762,7 @@ export async function generateAutoPost(
             const fixed = await repairIncoherentLine(repairTarget ?? text, co, { businessType: project.businessType });
             let healthOk = true;
             if (fixed && extraOk && !extraOk(fixed)) healthOk = false;
+            if (fixed && introducesTic(repairTarget ?? text, fixed)) healthOk = false; // 同意を求める問いかけを持ち込まない（2026-12-31 #9776）
             if (fixed) {
               try {
                 const hcg = await import('../shared/healthClaimGuard');

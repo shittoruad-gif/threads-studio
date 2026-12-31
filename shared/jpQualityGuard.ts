@@ -239,6 +239,13 @@
  *   人間コーパス（豆腐屋）: 店が客に向けた「〜選んでいませんか。」が1本（2,696いいね）。
  *     反応の大きい例は初めてだが、1アカウントの1本のため禁止語・閾値は変更なし。
  *
+ * 週次リサーチ（2026-12-31・自社生成の実測。直近7日452本 vs 前週431本）:
+ *   「いませんか」「正直、」「ですよね？」0本。「んです/本」0.01、ひらがな率58%、字数81。「〜ことはありませんか？」生成3本（前週3）。
+ *   ★族の公開が1本（#9776「お困りではありませんか？」）。bannedTicPublished の記録は0件＝検査の後ろで入った。
+ *     同じ回に duplicatePhraseRepaired（同じ言い回しの1文の言い換え）があり、その検査が findBannedTic だけで族を見ていなかった。
+ *     → introducesTic を足し、同じ言い回し・意味が通るか・文末の3つの直しで、族を持ち込んだ言い換えを使わない。
+ *   人間コーパス（文房具屋・漢方薬局）: 店主の「〜楽しみだった方、いませんか？」は募集・呼びかけ型。禁止語・閾値は変更なし。
+ *
  * ガードの原則:
  *   リライトはベストエフォートで、失敗しても「リライト前の文」という
  *   安全な代替が常にある。だからこのガードは**書き直さない**。
@@ -347,6 +354,18 @@ export function agreementQuestionCaveat(samples: readonly string[]): string {
 /** 決まり文句か同意確認疑問の族が入っているか */
 export function hasTicOrAgreement(text: string): boolean {
   return !!(findBannedTic(text) || findAgreementQuestion(text));
+}
+
+/**
+ * 1文だけの言い換え・直しが、元の文に無かった決まり文句・同意確認疑問を持ち込んだか。
+ *
+ * 2026-12-31 週次リサーチ：決まり文句の検査（bannedTic）より後ろで走る1文の言い換えは、
+ * BANNED_TIC_PHRASES しか見ない（同じ言い回しの言い換え）か、何も見ていなかった（意味が通るかの直し・文末の直し）。
+ * 「お困りではありませんか？」が検査の記録なしで公開された（#9776）。
+ * 元からある形は問わない（最後の1回で残したものまで、直しを止める理由にしない）。
+ */
+export function introducesTic(before: string, after: string): boolean {
+  return hasTicOrAgreement(after) && !hasTicOrAgreement(before);
 }
 
 /**
