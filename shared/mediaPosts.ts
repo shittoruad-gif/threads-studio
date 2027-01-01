@@ -107,6 +107,23 @@ export function looksLikeScreenshot(description: string | null | undefined): boo
     || /(スマートフォン|スマホ|携帯電話|パソコン|PC|アプリ|SNS|LINE|Threads|Instagram|ウェブサイト|Webサイト|ホームページ|ブラウザ|プロフィール|設定|ログイン|エラー|メッセージ)の?(操作|設定|編集|表示|入力|管理)?画面(です|に(は)?[^。]{0,30}(表示|が見え|が写)|が(写|表示)|を(写|撮))/i.test(d);
 }
 
+/**
+ * 写真の説明（社内のメモ）をそのまま写したような文を見つける（2027-01-01 夜間整備）。
+ * acc12 #10116「ストライプのシャツを着て横になっています。顔の横に緑色のものが並んでいます。」が公開されていた。
+ * 説明と同じ名詞が2つ以上あり、「〜ています・見えます・あります」で様子を述べるだけの文を拾う。問いかけ・感想は止めない。
+ */
+export function findPhotoCaptionCopy(text: string, description: string | null | undefined): string | null {
+  const desc = String(description ?? "").normalize("NFKC");
+  if (!desc.trim()) return null;
+  const words = Array.from(new Set(desc.match(/[ァ-ヶー]{3,}|[一-龠々]+/g) ?? [])).filter((w) => !/^(人|写|見|別|様子|上|中)$/.test(w));
+  for (const raw of String(text || "").normalize("NFKC").split(/(?<=[。！？!?\n])/)) {
+    const s = raw.trim();
+    if (!/(てい(ます|る)|でい(ます|る)|見え(ます|る)|(?<!ことが)あります)[。!]?$/.test(s)) continue;
+    if (words.filter((w) => s.includes(w)).length >= 2) return s.slice(0, 40);
+  }
+  return null;
+}
+
 /** 生成プロンプトの末尾に足す文 */
 export function mediaPostNote(kind: string, description: string | null | undefined): string {
   const what = kind === "video" ? "動画" : "写真";
@@ -117,7 +134,8 @@ export function mediaPostNote(kind: string, description: string | null | undefin
     `【★今回は${what}を1つ付けて出す回（ここまでの長さ・切り口の指示より優先）】`,
     desc ? `- 付ける${what}の中身：${desc.slice(0, 300)}` : `- 付ける${what}は、お店の${what}です（中身の説明はありません）。`,
     `- ${what}を見た人が一言返したくなる、短い文（20〜80字・1〜3行）にする。${what}の説明を全部書かない（見れば分かることは書かない）。`,
-    `- ${what}に写っていることだけを手がかりにする。写っていない物・人・数字・効果は書かない。写っている人の名前・様子・体のことは書かない。`,
+    `- ${what}に写っていることだけを手がかりにする。写っていない物・人・数字・効果は書かない。写っている人の名前・様子・服・姿勢・体のことは書かない。`,
+    `- 上の「中身」は、あなたに写真の内容を伝えるためのメモ。言い回しを写さない（「〜を着て横になっています」「〜が並んでいます」のような説明文にしない）。`,
     "- 宣伝の言葉・予約の案内・URL・ハッシュタグは書かない。最後は小さな問いかけか、ひとことの感想で終える。",
   ].join("\n");
 }

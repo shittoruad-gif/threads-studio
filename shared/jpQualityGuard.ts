@@ -536,6 +536,29 @@ export function findOffSeasonPhrase(text: string, month: number): string | null 
   return null;
 }
 
+/** 季節の言葉と、その話をしてもおかしくない月（前後に少し余裕を持たせる） */
+const SEASON_WORDS: ReadonlyArray<{ re: RegExp; months: readonly number[] }> = [
+  { re: /春(?!日|菊|雨)|花見|入学式|新学期/, months: [2, 3, 4, 5] },
+  { re: /夏(?!目)|お盆|猛暑|熱中症/, months: [6, 7, 8, 9] },
+  { re: /秋(?!田|葉|山)|紅葉(?!谷)/, months: [9, 10, 11] },
+  { re: /冬|年末|クリスマス|お正月/, months: [11, 12, 1, 2] },
+];
+
+/**
+ * 文体のお手本から、いまの季節に合わない文を外す（2027-01-01 夜間整備）。
+ * acc25 のお手本に「秋の講演会、お着物選びに迷…」が1月も残っていて、季節違いの話の元になっていた。
+ * 生成に渡す前に外すだけで、登録は変えない。全部なくなるときは、口調のお手本が無くなるので元のまま返す。
+ */
+export function dropOffSeasonSamples(samples: string, month: number): string {
+  const raw = String(samples || "");
+  const off = (s: string) => SEASON_WORDS.some((w) => w.re.test(s)) && !SEASON_WORDS.some((w) => w.re.test(s) && w.months.includes(month));
+  if (!off(raw) && !raw.split(/(?<=[。！？!?\n])/).some(off)) return raw;
+  const blocks = raw.split(/\n?-{3,}\n?/)
+    .map((b) => b.split(/(?<=[。！？!?\n])/).filter((s) => !off(s)).join("").trim())
+    .filter((b) => b.replace(/\s/g, "").length >= 15);
+  return blocks.length ? blocks.join("\n---\n") : raw;
+}
+
 /**
  * 年末年始（12/29〜1/3）に、店が開いていると読める文を見つける（2026-12-31 夜間整備）。
  * acc12 #10031「Moveact金光店は21時まで灯りがついているので…」が、お休みの12/31に公開されていた。
@@ -549,6 +572,10 @@ export function findNewYearOpenPhrase(text: string, month: number, day: number):
     new RegExp(`(?:[0-9０-９]{1,2}|[一二三四五六七八九十]{1,3})\\s*(?:時半?|[:：][0-9０-９]{2})\\s*まで[^。\\n]{0,12}${OPEN}[^。\\n]*`),
     new RegExp(`(?:土日も|土曜も|日曜も|祝日も|夜遅くまで|年末年始も|お正月も|本日も|今日も|年中無休)[^。\\n]{0,10}(?:営業|診療|開い|開け|受付|受け付け)[^。\\n]*`),
     /(?:営業|診療)(?:して(?:い?ます|い?る)|を?行って|中です)[^。\n]*/,
+    // ★2027-01-01 夜間整備：休業中の1/1に出た2本の言い方を足す。
+    //   acc12 #10117「夜21時までの整体で体を整えましょう」／acc10 #10113「今日も落ち着いた雰囲気の中で準備を進めています」。
+    /(?:[0-9０-９]{1,2}|[一二三四五六七八九十]{1,3})\s*(?:時半?|[:：][0-9０-９]{2})\s*までの(?:整体|施術|レッスン|ピラティス|営業|診療|受付|ケア)[^。\n]*/,
+    /(?:今日も|本日も|今朝も)[^。\n]{0,24}(?:準備を(?:進め|し)|お待ちし|お迎えし|施術をし|施術し|レッスンをし)て[^。\n]*/,
   ];
   for (const s of String(text || "").split(/(?<=[。！？!?\n])/)) {
     if (/休み|休業|休診|LINE|ライン|オンライン/.test(s)) continue;

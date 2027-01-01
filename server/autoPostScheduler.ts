@@ -6,7 +6,8 @@
  * generates posts and adds them to the scheduled post queue.
  */
 
-import { mediaPostNote } from '../shared/mediaPosts';
+import { mediaPostNote, findPhotoCaptionCopy } from '../shared/mediaPosts';
+import { dropOffSeasonSamples } from '../shared/jpQualityGuard';
 import cron from "node-cron";
 import * as db from "./db";
 import { getPlan } from "../shared/plans";
@@ -1177,7 +1178,9 @@ export async function generateAutoPost(
     //   信条（belief）・実績（proof）を「今日渡すかどうか」の判断に使うため、
     //   以前より前へ移した（取り方は変えていない）。
     let recentPosts: string[] = [];
-    try { recentPosts = await db.getRecentPostContents(threadsAccountId, 10); } catch { recentPosts = []; }
+    //   ★保証パス（3回とも書けなかった枠）では、公開されずに日をまたいだ案は前日分だけ数える。お客様の画面に出ていない話まで
+    //     「同じ話」として止めると、使えるネタが尽きて枠が空く（2027-01-01 acc25）。見送り・✕・公開済みは今までどおり数える
+    try { recentPosts = await db.getRecentPostContents(threadsAccountId, 10, guarantee ? 1 : 7); } catch { recentPosts = []; }
     // ★◯✕アンケートの案づくりでは、同じ回にすでに作った案も「直近の投稿」として扱う（同じ題材に寄らないように）
     if (opts.extraRecent?.length) recentPosts = [...opts.extraRecent, ...recentPosts];
     // ★3案の2案目以降は、同じ枠の前の案も「直近の投稿」として扱う（同じ言い回し・同じ題材に寄らないように）
@@ -1577,7 +1580,10 @@ export async function generateAutoPost(
         .filter((b) => b.trim() && hitsSurveyAvoid(b, surveyAvoid).length === 0 && !claimHit(b)).join('\n---\n');
       if (g !== f) console.log(`[AutoPost] 文体のお手本から、今日の型・✕の題材に当たる文を外した account=${threadsAccountId}（${f.length}→${g.length}字）`);
       f = g;
-      return f;
+      // ★季節の終わった文（1月に「秋の講演会」・acc25）はお手本から外す。登録は変えない（2027-01-01）
+      const inSeason = dropOffSeasonSamples(f, new Date((fixedScheduledAt ?? new Date()).getTime() + 9 * 60 * 60 * 1000).getUTCMonth() + 1);
+      if (inSeason !== f) console.log(`[AutoPost] 文体のお手本から、今の季節に合わない文を外した account=${threadsAccountId}（${f.length}→${inSeason.length}字）`);
+      return inSeason;
     })();
     const counselingForToday: any = await (async () => {
       const r = filterCounseling(counselingResult, declinedPatterns);
@@ -2257,6 +2263,17 @@ export async function generateAutoPost(
         return false;
       }
     } catch { /* ガード失敗時はそのまま */ }
+
+    // ★写真の説明をそのまま写した文（acc12 #10116）は作り直す。3回とも書けなければ、写真なしの通常の作り方に移る（2027-01-01 夜間整備）。
+    if (opts.mediaItem) {
+      const copied = findPhotoCaptionCopy(naturalMain, opts.mediaItem.description);
+      if (copied) {
+        console.warn(`[AutoPost] photoCaption: 「${copied}」は写真の説明の写し → 作り直し userId=${userId} account=${threadsAccountId}`);
+        noteReject('photoCaption', userId, threadsAccountId, postingTimeIndex,
+          `- 前の案の「${copied}」は、写真に写っているものの説明になっている。見れば分かることは書かず、写真を見た人に聞きたいことか、ひとことの感想を書く。`, { detail: copied, gaveUp: lastAttempt });
+        return false;
+      }
+    }
 
     // ★年末年始に「21時まで営業」と読める文（acc12 #10031）／コツと言いながら中身が無い書き出し（acc12 #10033）は作り直す（2026-12-31 夜間整備）。
     try {
@@ -4036,7 +4053,7 @@ export async function processAutoPostGeneration(opts: AutoPostRunOptions = {}): 
             if (!success) {
               try {
                 const { unusedMaterials } = await import('../shared/materialDepth');
-                const recent = await db.getRecentPostContents(account.id, 10).catch(() => [] as string[]);
+                const recent = await db.getRecentPostContents(account.id, 10, 1).catch(() => [] as string[]);
                 const unused = unusedMaterials(project, recent, 4);
                 const guaranteeHint = [
                   lastRejectReason.get(rk) ?? '',

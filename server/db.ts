@@ -4445,7 +4445,12 @@ export async function getLocalTalkVerdict(accountId: number, days: number = 30):
   }
 }
 
-export async function getRecentPostContents(accountId: number, limit: number = 10): Promise<string[]> {
+/**
+ * @param expiredDays 承認されずに日をまたいだ（公開されていない）案を、何日分まで「直近の投稿」に数えるか。
+ *   ふだんは7日。枠が空く手前の保証パスだけ1日にする（2027-01-01 夜間整備：acc25 は 12/31 に公開されなかった3本と
+ *   「同じ話」として、翌朝にネタ帳の同じネタがすべて落ち、4枠とも0本になった）。
+ */
+export async function getRecentPostContents(accountId: number, limit: number = 10, expiredDays: number = 7): Promise<string[]> {
   const database = await getDb();
   if (!database) return [];
   try {
@@ -4457,7 +4462,7 @@ export async function getRecentPostContents(accountId: number, limit: number = 1
              -- ★承認されずに日をまたいだ案も、ご本人は承認カードで読んでいる（2026-10-15 acc21：外していたため
              --   前日に読んだ「24時間急患」を翌日も書き、12本中4本が同じ話になっていた）。直近7日分だけ数える
              OR (status = 'canceled' AND errorMessage LIKE '承認されないまま日をまたいだ%'
-                 AND scheduledAt >= DATE_SUB(NOW(), INTERVAL 7 DAY)))
+                 AND scheduledAt >= DATE_SUB(NOW(), INTERVAL ${Math.max(0, Math.floor(expiredDays))} DAY)))
       ORDER BY scheduledAt DESC LIMIT ${limit}`);
     return (((rows as any)[0] ?? []) as any[]).map((r) => String(r.postContent || "")).filter(Boolean);
   } catch {
