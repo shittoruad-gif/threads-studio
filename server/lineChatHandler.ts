@@ -19,7 +19,7 @@ import { prefillProposalText } from "./counselingPrefill";
 import { applyPersonalOverrides } from "../shared/personalBrand";
 import { saveCounselingAnswers } from "./counselingSave";
 import { contractSummary, type ContractInfo } from "../shared/contractSummary";
-import { classifyRequestKind as requestKind, isPastedContent, wantsTodayPosts, wantsNgWord, unwantedTopicWord, wantsPausePosting, looksLikeAnnouncement, isThanksOrGreeting, greetingOpener, looksLikeOwnPostMaterial, looksLikeMaterialOnly, looksLikeInvitationPhrase, isPlainStatement, wantsTopicPost, wantsHuman, isShortWish } from "../shared/requestKind";
+import { classifyRequestKind as requestKind, isPastedContent, wantsTodayPosts, wantsCancelApproved, wantsNgWord, unwantedTopicWord, wantsPausePosting, looksLikeAnnouncement, isThanksOrGreeting, greetingOpener, looksLikeOwnPostMaterial, looksLikeMaterialOnly, looksLikeInvitationPhrase, isPlainStatement, wantsTopicPost, wantsHuman, isShortWish } from "../shared/requestKind";
 import { missingAutoPostFields } from "../shared/autoPostRequirements";
 import { parsePostRequest, dayButtonLabel, postRequestBookedText, type PostRequest } from "../shared/linePostRequest";
 
@@ -2435,7 +2435,8 @@ export async function handlePostback(lineUserId: string, data: string): Promise<
       reverted++;
     }
     const note = alreadyPosted > 0 ? `\n${alreadyPosted}件はすでに公開されていたため戻せません（Threadsアプリから削除できます）。` : "";
-    return [textWithQuick(`${reverted}件を確認待ちに戻しました。${note}`, [{ label: "今日の投稿", data: "m=posts" }, ...MENU_HINT])];
+    const held = reverted > 0 ? "\nこのままなら公開されません。出したい投稿があれば「今日の投稿」から承認してください。" : "";
+    return [textWithQuick(`${reverted}件を確認待ちに戻しました。${held}${note}`, [{ label: "今日の投稿", data: "m=posts" }, ...MENU_HINT])];
   }
   // ★「◯ 自分らしい／✕ 違う」（承認の直後に聞く）。翌日以降の切り口と文の好みに効く
   if (q.a === "rate" && q.i) {
@@ -3353,6 +3354,48 @@ export async function handlePostback(lineUserId: string, data: string): Promise<
  * 自由文を処理する。入力待ちの状態があればそれとして扱い、無ければメニューを返す。
  * 連携コード・「解除」は webhook 側で先に処理される。
  */
+/**
+ * 文章で「取り消して」と届いたときの受け口（2027-01-02）。
+ * 対象は、公開前で「24時間以内に承認した」か「今日・これから24時間に出る」投稿だけ。先の日付の予約は巻き込まない。
+ * 「全て」とはっきり書かれ件数も合うときはその場で確認待ちへ戻す（いつでも承認し直せる）。
+ * 件数が合わない・どれか分からないときは、選べるボタンを出す。対象が無ければ、その旨と公開ずみの消し方を返す。
+ */
+async function cancelApprovedByText(lineUserId: string, userId: number, wish: { all: boolean; count: number | null }): Promise<unknown[]> {
+  const now = Date.now(), day = 24 * 60 * 60 * 1000;
+  const mine = (await db.getScheduledPostsByUserId(userId)) as any[];
+  const targets = mine
+    .filter((p: any) => p.status === "pending")
+    .filter((p: any) => (p.approvedAt && now - new Date(p.approvedAt).getTime() < day)
+      || (p.scheduledAt && new Date(p.scheduledAt).getTime() < now + day))
+    .sort((a: any, b: any) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
+    .slice(0, 10) as any[];
+  if (targets.length === 0) {
+    // ★AIに任せると答えが毎回変わるため、予約の実物から決まった返事をする
+    const waiting = mine.filter((p: any) => p.status === "awaiting_approval").length;
+    return [textWithQuick(
+      (waiting > 0
+        ? `これから公開される予定の投稿はありません。確認待ちの投稿が${waiting}件ありますが、承認しなければ公開されません。`
+        : "これから公開される予定の投稿はありません。") +
+      "\n\nすでに公開された投稿を消したい場合は、Threadsアプリでその投稿を開き、右上の「…」から削除してください。" +
+      "\n別のご用件でしたら「担当者に聞く」を押してください。",
+      [{ label: "担当者に聞く", data: "m=staff" }, ...MENU_HINT].slice(0, 13),
+    )];
+  }
+  const allData = `a=undoall&ids=${targets.map((p) => p.id).join(",")}`;
+  const countOk = wish.count === null || wish.count === targets.length;
+  if (countOk && (wish.all || wish.count !== null)) return handlePostback(lineUserId, allData);
+  const head = (p: any) => Array.from(String(p.postContent || "").replace(/\s+/g, " ")).slice(0, 24).join("");
+  return [textWithQuick(
+    `これから公開される投稿は${targets.length}件です。取り消すものを選んでください。\n\n` +
+    targets.map((p, i) => `${i + 1}. ${fmtJst(p.scheduledAt)}「${head(p)}…」`).join("\n"),
+    [
+      ...(targets.length > 1 ? [{ label: `${targets.length}件とも取り消す`, data: allData }] : []),
+      ...targets.map((p, i) => ({ label: `${i + 1}を取り消す`, data: `a=undoall&ids=${p.id}` })),
+      ...MENU_HINT,
+    ].slice(0, 13),
+  )];
+}
+
 export async function handleFreeText(lineUserId: string, text: string): Promise<unknown[] | null> {
   // ★請求書・領収書の受け取り登録（「書類 合言葉」）。会員でない方も送るので、会員の確認より先に受ける（2026-10-18）
   const docs = await tryDocsBind(lineUserId, text);
@@ -3762,6 +3805,11 @@ export async function handleFreeText(lineUserId: string, text: string): Promise<
   if (/^(メニュー|めにゅー|menu)$/i.test(t)) return [textWithQuick("どれをご覧になりますか？", MENU_HINT)];
   // ★「告知」の一言で、告知の出し方の案内を返す（2026-11-19・みなさんのメニューにはボタンを足さない）
   if (wantsAnnounce(t)) return handlePostback(lineUserId, "m=announce");
+  // ★「先ほどの3件全て取り消す」は、予約の実物を見て答える（2027-01-02 ご質問 #86）
+  {
+    const wish = wantsCancelApproved(t);
+    if (wish) return cancelApprovedByText(lineUserId, user.id, wish);
+  }
   if (wantsTodayPosts(t)) return handlePostback(lineUserId, "m=posts");
   if (/^(設定|せってい)$/.test(t)) return handlePostback(lineUserId, "m=settings");
   if (/^(追加|ついか)$/.test(t)) return issueStaffLinkCode(user.id);

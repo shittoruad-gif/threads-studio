@@ -271,6 +271,27 @@ export function wantsTodayPosts(t: string): boolean {
 }
 
 /**
+ * 「先ほどの3件全て取り消す」＝承認した（まだ公開前の）投稿を取り消したい、というご連絡か（2027-01-02 ご質問 #86）。
+ *
+ * ★自動応答に回ると、公開前なのに「公開された投稿は取り消せません」と答えていた。
+ *   どの投稿のことかは予約の実物を見ないと分からないため、ここでは言い方だけを見る。
+ * 返り値：all＝全部の意思がはっきりしている／count＝件数が書かれている。違うご用件なら null。
+ */
+export function wantsCancelApproved(t: string): { all: boolean; count: number | null } | null {
+  const s = String(t || "").trim();
+  if (!s || Array.from(s).length > 30 || /\n/.test(s)) return null;
+  if (/(解約|退会|契約|プラン|決済|支払|請求|申込|申し込み|連携|レッスン|来店)/.test(s)) return null;
+  if (/予約/.test(s) && !/投稿/.test(s)) return null; // お店のご予約の話と混ぜない
+  if (!/(取り消|取消|とりけ|キャンセル)/.test(s)) return null;
+  // 「取り消さないで」「取り消しを取り消したい」は逆の意味になる
+  if (/(取り消さな|取消さな|キャンセルしな|(取り消し|取消|キャンセル)を[^。]{0,4}(取り消|取消|やめ))/.test(s)) return null;
+  const bare = /^(取り消し?す?る?|取消し?す?|キャンセル)(したい|してください|お願いします)?(です)?[。！!]?$/.test(s);
+  if (!bare && !/(投稿|承認|件|本|全部|全て|すべて|さっき|先ほど|先程|今日の)/.test(s)) return null;
+  const m = s.normalize("NFKC").match(/(\d{1,2})\s*(件|本|つ)/);
+  return { all: /(全部|全て|すべて|ぜんぶ)/.test(s), count: m ? Number(m[1]) : null };
+}
+
+/**
  * 「投稿を止めてください」＝しばらく自動投稿をお休みしたい、というご相談か。
  *
  * ★これまでは「停止」という言葉だけを見て、ご解約の案内に落としていた。
